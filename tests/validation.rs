@@ -1,5 +1,5 @@
 use k8s_openapi::api::core::v1::PodSpec;
-use manifest_enforcer::enforcer::{container_name, Enforcer};
+use manifest_enforcer::enforcer::Enforcer;
 use manifest_enforcer::meta_store::MetaStore;
 use oci_spec::runtime::Spec;
 use rstest::rstest;
@@ -20,11 +20,10 @@ fn test_valid_config(
 
     let enforcer = Enforcer::new(pod_spec, Box::new(image_store));
     let violations = enforcer.validate(&config);
-    let name = container_name(&config).unwrap_or("<unknown>");
 
     assert!(
         violations.is_empty(),
-        "container '{name}' had violations:\n{}",
+        "violations:\n{}",
         violations
             .iter()
             .map(|v| format!("  {v}"))

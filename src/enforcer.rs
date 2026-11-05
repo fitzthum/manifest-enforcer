@@ -1,5 +1,5 @@
-use crate::image::ImageConfigProvider;
-use k8s_openapi::api::core::v1::PodSpec;
+use crate::image::{ImageConfig, ImageConfigProvider};
+use k8s_openapi::api::core::v1::{Container, PodSpec};
 use oci_spec::runtime::Spec;
 
 #[derive(Debug)]
@@ -32,23 +32,71 @@ impl Enforcer {
         }
     }
 
-    pub fn validate(&self, spec: &Spec) -> Vec<Violation> {
-        let violations = vec![];
+    pub fn validate(&self, container_config: &Spec) -> Vec<Violation> {
+        let mut violations = vec![];
+
+        let pod_container = self.expected_pod_container(container_config);
+        let verified_image_config = self.verified_image_config(container_config);
+
+        self.check_cwd(
+            &mut violations,
+            container_config,
+            pod_container,
+            verified_image_config,
+        );
 
         violations
     }
-}
 
-pub fn container_name(spec: &Spec) -> Option<&str> {
-    spec.annotations()
-        .as_ref()?
-        .get("io.kubernetes.cri.container-name")
-        .map(|s| s.as_str())
-}
+    fn expected_pod_container(&self, container_config: &Spec) -> Option<&Container> {
+        let name = container_config
+            .annotations()
+            .as_ref()?
+            .get("io.kubernetes.cri.container-name")?;
+        self.pod_spec
+            .containers
+            .iter()
+            .chain(self.pod_spec.init_containers.iter().flatten())
+            .find(|c| c.name == *name)
+    }
 
-pub fn image_name(spec: &Spec) -> Option<&str> {
-    spec.annotations()
-        .as_ref()?
-        .get("io.kubernetes.cri.image-name")
-        .map(|s| s.as_str())
+    fn verified_image_config(&self, container_config: &Spec) -> Option<&ImageConfig> {
+        let reference = container_config
+            .annotations()
+            .as_ref()?
+            .get("io.kubernetes.cri.image-name")?;
+        self.image_provider.config_for_reference(reference)
+    }
+
+    /// pod_spec -> verified_container_image -> default
+    fn check_cwd(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+        pod_container: Option<&Container>,
+        verified_image_config: Option<&ImageConfig>,
+    ) {
+        let expected = pod_container
+            .and_then(|c| c.working_dir.as_deref())
+            .or_else(|| {
+                verified_image_config
+                    .and_then(|ic| ic.working_dir().as_deref())
+                    .filter(|s| !s.is_empty())
+            })
+            .unwrap_or("/");
+
+        let actual = container_config
+            .process()
+            .as_ref()
+            .map(|p| p.cwd().to_string_lossy())
+            .unwrap_or_default();
+
+        if actual != expected {
+            violations.push(Violation {
+                field: "process.cwd".into(),
+                expected: expected.into(),
+                actual: actual.into_owned(),
+            });
+        }
+    }
 }
