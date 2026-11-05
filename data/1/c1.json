@@ -1,0 +1,358 @@
+{
+    "ociVersion": "1.3.0",
+    "root": {
+        "path": "/run/kata-containers/758e77010f3536b31b7daf563387b69310d42824a76c410a7c7acea25fcdf618/rootfs",
+        "readonly": false
+    },
+    "mounts": [
+        {
+            "destination": "/proc",
+            "type": "proc",
+            "source": "proc",
+            "options": [
+                "nosuid",
+                "noexec",
+                "nodev"
+            ]
+        },
+        {
+            "destination": "/dev",
+            "type": "tmpfs",
+            "source": "tmpfs",
+            "options": [
+                "nosuid",
+                "strictatime",
+                "mode=755",
+                "size=65536k"
+            ]
+        },
+        {
+            "destination": "/dev/pts",
+            "type": "devpts",
+            "source": "devpts",
+            "options": [
+                "nosuid",
+                "noexec",
+                "newinstance",
+                "ptmxmode=0666",
+                "mode=0620",
+                "gid=5"
+            ]
+        },
+        {
+            "destination": "/dev/mqueue",
+            "type": "mqueue",
+            "source": "mqueue",
+            "options": [
+                "nosuid",
+                "noexec",
+                "nodev"
+            ]
+        },
+        {
+            "destination": "/sys",
+            "type": "sysfs",
+            "source": "sysfs",
+            "options": [
+                "nosuid",
+                "noexec",
+                "nodev",
+                "ro"
+            ]
+        },
+        {
+            "destination": "/sys/fs/cgroup",
+            "type": "cgroup",
+            "source": "cgroup",
+            "options": [
+                "nosuid",
+                "noexec",
+                "nodev",
+                "relatime",
+                "ro"
+            ]
+        },
+        {
+            "destination": "/etc/hosts",
+            "type": "bind",
+            "source": "/run/kata-containers/shared/containers/758e77010f3536b31b7daf563387b69310d42824a76c410a7c7acea25fcdf618-3a2e976f978e4f9f-hosts",
+            "options": [
+                "rbind",
+                "rprivate",
+                "rw"
+            ]
+        },
+        {
+            "destination": "/dev/termination-log",
+            "type": "bind",
+            "source": "/run/kata-containers/shared/containers/758e77010f3536b31b7daf563387b69310d42824a76c410a7c7acea25fcdf618-0bdf5169247271f0-termination-log",
+            "options": [
+                "rbind",
+                "rprivate",
+                "rw"
+            ]
+        },
+        {
+            "destination": "/etc/hostname",
+            "type": "bind",
+            "source": "/run/kata-containers/shared/containers/758e77010f3536b31b7daf563387b69310d42824a76c410a7c7acea25fcdf618-e19cec0c095e1bf9-hostname",
+            "options": [
+                "rbind",
+                "rprivate",
+                "rw"
+            ]
+        },
+        {
+            "destination": "/etc/resolv.conf",
+            "type": "bind",
+            "source": "/run/kata-containers/shared/containers/758e77010f3536b31b7daf563387b69310d42824a76c410a7c7acea25fcdf618-741dadbde110f859-resolv.conf",
+            "options": [
+                "rbind",
+                "rprivate",
+                "rw"
+            ]
+        },
+        {
+            "destination": "/dev/shm",
+            "type": "bind",
+            "source": "/run/kata-containers/sandbox/shm",
+            "options": [
+                "rbind"
+            ]
+        },
+        {
+            "destination": "/var/run/secrets/kubernetes.io/serviceaccount",
+            "type": "bind",
+            "source": "/run/kata-containers/shared/containers/758e77010f3536b31b7daf563387b69310d42824a76c410a7c7acea25fcdf618-0c3e804f226de773-serviceaccount",
+            "options": [
+                "rbind",
+                "rprivate",
+                "ro"
+            ]
+        }
+    ],
+    "process": {
+        "terminal": false,
+        "user": {
+            "uid": 0,
+            "gid": 0,
+            "additionalGids": [
+                0
+            ],
+            "username": ""
+        },
+        "args": [
+            "/bin/sh",
+            "-c",
+            "sleep 3600"
+        ],
+        "env": [
+            "PATH=/usr/local/nvidia/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "HOSTNAME=cuda-vectoradd-kata-tdx-policy-debug",
+            "NVARCH=x86_64",
+            "NVIDIA_REQUIRE_CUDA=cuda>=12.5 brand=unknown,driver>=470,driver<471 brand=grid,driver>=470,driver<471 brand=tesla,driver>=470,driver<471 brand=nvidia,driver>=470,driver<471 brand=quadro,driver>=470,driver<471 brand=quadrortx,driver>=470,driver<471 brand=nvidiartx,driver>=470,driver<471 brand=vapps,driver>=470,driver<471 brand=vpc,driver>=470,driver<471 brand=vcs,driver>=470,driver<471 brand=vws,driver>=470,driver<471 brand=cloudgaming,driver>=470,driver<471 brand=unknown,driver>=535,driver<536 brand=grid,driver>=535,driver<536 brand=tesla,driver>=535,driver<536 brand=nvidia,driver>=535,driver<536 brand=quadro,driver>=535,driver<536 brand=quadrortx,driver>=535,driver<536 brand=nvidiartx,driver>=535,driver<536 brand=vapps,driver>=535,driver<536 brand=vpc,driver>=535,driver<536 brand=vcs,driver>=535,driver<536 brand=vws,driver>=535,driver<536 brand=cloudgaming,driver>=535,driver<536 brand=unknown,driver>=550,driver<551 brand=grid,driver>=550,driver<551 brand=tesla,driver>=550,driver<551 brand=nvidia,driver>=550,driver<551 brand=quadro,driver>=550,driver<551 brand=quadrortx,driver>=550,driver<551 brand=nvidiartx,driver>=550,driver<551 brand=vapps,driver>=550,driver<551 brand=vpc,driver>=550,driver<551 brand=vcs,driver>=550,driver<551 brand=vws,driver>=550,driver<551 brand=cloudgaming,driver>=550,driver<551",
+            "NV_CUDA_CUDART_VERSION=12.5.39-1",
+            "NV_CUDA_COMPAT_PACKAGE=cuda-compat-12-5",
+            "CUDA_VERSION=12.5.0",
+            "LD_LIBRARY_PATH=/usr/local/nvidia/lib:/usr/local/nvidia/lib64",
+            "NVIDIA_VISIBLE_DEVICES=all",
+            "NVIDIA_DRIVER_CAPABILITIES=compute,utility",
+            "KUBERNETES_SERVICE_PORT=443",
+            "KUBERNETES_PORT=tcp://10.96.0.1:443",
+            "AUDITEER_TARGET_SERVICE_HOST=10.107.91.199",
+            "AUDITEER_TARGET_SERVICE_PORT_HTTP=8080",
+            "AUDITEER_TARGET_PORT=tcp://10.107.91.199:8080",
+            "KUBERNETES_SERVICE_HOST=10.96.0.1",
+            "KUBERNETES_PORT_443_TCP_PROTO=tcp",
+            "AUDITEER_TARGET_SERVICE_PORT=8080",
+            "KUBERNETES_PORT_443_TCP_PORT=443",
+            "AUDITEER_TARGET_PORT_8080_TCP_ADDR=10.107.91.199",
+            "KUBERNETES_SERVICE_PORT_HTTPS=443",
+            "KUBERNETES_PORT_443_TCP=tcp://10.96.0.1:443",
+            "KUBERNETES_PORT_443_TCP_ADDR=10.96.0.1",
+            "AUDITEER_TARGET_PORT_8080_TCP=tcp://10.107.91.199:8080",
+            "AUDITEER_TARGET_PORT_8080_TCP_PROTO=tcp",
+            "AUDITEER_TARGET_PORT_8080_TCP_PORT=8080"
+        ],
+        "cwd": "/",
+        "capabilities": {
+            "bounding": [
+                "CAP_FSETID",
+                "CAP_DAC_OVERRIDE",
+                "CAP_SETPCAP",
+                "CAP_MKNOD",
+                "CAP_AUDIT_WRITE",
+                "CAP_KILL",
+                "CAP_SYS_CHROOT",
+                "CAP_FOWNER",
+                "CAP_SETFCAP",
+                "CAP_SETGID",
+                "CAP_SETUID",
+                "CAP_CHOWN",
+                "CAP_NET_RAW",
+                "CAP_NET_BIND_SERVICE"
+            ],
+            "effective": [
+                "CAP_SETPCAP",
+                "CAP_AUDIT_WRITE",
+                "CAP_DAC_OVERRIDE",
+                "CAP_SETUID",
+                "CAP_SETFCAP",
+                "CAP_FOWNER",
+                "CAP_KILL",
+                "CAP_SYS_CHROOT",
+                "CAP_NET_RAW",
+                "CAP_FSETID",
+                "CAP_SETGID",
+                "CAP_MKNOD",
+                "CAP_CHOWN",
+                "CAP_NET_BIND_SERVICE"
+            ],
+            "inheritable": [],
+            "permitted": [
+                "CAP_CHOWN",
+                "CAP_SETUID",
+                "CAP_NET_BIND_SERVICE",
+                "CAP_FOWNER",
+                "CAP_DAC_OVERRIDE",
+                "CAP_SETPCAP",
+                "CAP_MKNOD",
+                "CAP_KILL",
+                "CAP_SYS_CHROOT",
+                "CAP_SETGID",
+                "CAP_NET_RAW",
+                "CAP_FSETID",
+                "CAP_SETFCAP",
+                "CAP_AUDIT_WRITE"
+            ],
+            "ambient": []
+        },
+        "noNewPrivileges": false,
+        "apparmorProfile": "cri-containerd.apparmor.d",
+        "oomScoreAdj": 999
+    },
+    "annotations": {
+        "io.kubernetes.cri.sandbox-uid": "0bba5038-c5e1-46ed-8837-2dd1e44defc9",
+        "io.kubernetes.cri.container-name": "keep-sandbox-running",
+        "io.kubernetes.cri.sandbox-id": "a5f7f045e044cabdf8ce67f902e66bc8b41e564b07422bc44c4c2ed651fbf13c",
+        "io.kubernetes.cri.sandbox-namespace": "default",
+        "io.kubernetes.container.terminationMessagePath": "/dev/termination-log",
+        "io.katacontainers.pkg.oci.bundle_path": "/run/containerd/io.containerd.runtime.v2.task/k8s.io/758e77010f3536b31b7daf563387b69310d42824a76c410a7c7acea25fcdf618",
+        "io.katacontainers.pkg.oci.container_type": "pod_container",
+        "io.kubernetes.cri.image-name": "nvcr.io/nvidia/k8s/cuda-sample:vectoradd-cuda12.5.0-ubuntu22.04",
+        "io.kubernetes.container.terminationMessagePolicy": "File",
+        "io.kubernetes.cri.container-type": "container",
+        "io.kubernetes.cri.sandbox-name": "cuda-vectoradd-kata-tdx-policy-debug"
+    },
+    "linux": {
+        "resources": {
+            "memory": {
+                "disableOOMKiller": false
+            },
+            "cpu": {
+                "shares": 2,
+                "period": 100000
+            },
+            "pids": {
+                "limit": 0
+            }
+        },
+        "cgroupsPath": "kubepods-burstable-pod0bba5038_c5e1_46ed_8837_2dd1e44defc9.slice:cri-containerd:758e77010f3536b31b7daf563387b69310d42824a76c410a7c7acea25fcdf618",
+        "namespaces": [
+            {
+                "type": "ipc",
+                "path": "/var/run/sandbox-ns/ipc"
+            },
+            {
+                "type": "uts",
+                "path": "/var/run/sandbox-ns/uts"
+            },
+            {
+                "type": "mount"
+            },
+            {
+                "type": "cgroup"
+            },
+            {
+                "type": "pid"
+            }
+        ],
+        "maskedPaths": [
+            "/proc/asound",
+            "/proc/acpi",
+            "/proc/interrupts",
+            "/proc/kcore",
+            "/proc/keys",
+            "/proc/latency_stats",
+            "/proc/timer_list",
+            "/proc/timer_stats",
+            "/proc/sched_debug",
+            "/proc/scsi",
+            "/sys/firmware",
+            "/sys/devices/virtual/powercap",
+            "/sys/devices/system/cpu/cpu0/thermal_throttle",
+            "/sys/devices/system/cpu/cpu1/thermal_throttle",
+            "/sys/devices/system/cpu/cpu2/thermal_throttle",
+            "/sys/devices/system/cpu/cpu3/thermal_throttle",
+            "/sys/devices/system/cpu/cpu4/thermal_throttle",
+            "/sys/devices/system/cpu/cpu5/thermal_throttle",
+            "/sys/devices/system/cpu/cpu6/thermal_throttle",
+            "/sys/devices/system/cpu/cpu7/thermal_throttle",
+            "/sys/devices/system/cpu/cpu8/thermal_throttle",
+            "/sys/devices/system/cpu/cpu9/thermal_throttle",
+            "/sys/devices/system/cpu/cpu10/thermal_throttle",
+            "/sys/devices/system/cpu/cpu11/thermal_throttle",
+            "/sys/devices/system/cpu/cpu12/thermal_throttle",
+            "/sys/devices/system/cpu/cpu13/thermal_throttle",
+            "/sys/devices/system/cpu/cpu14/thermal_throttle",
+            "/sys/devices/system/cpu/cpu15/thermal_throttle",
+            "/sys/devices/system/cpu/cpu16/thermal_throttle",
+            "/sys/devices/system/cpu/cpu17/thermal_throttle",
+            "/sys/devices/system/cpu/cpu18/thermal_throttle",
+            "/sys/devices/system/cpu/cpu19/thermal_throttle",
+            "/sys/devices/system/cpu/cpu20/thermal_throttle",
+            "/sys/devices/system/cpu/cpu21/thermal_throttle",
+            "/sys/devices/system/cpu/cpu22/thermal_throttle",
+            "/sys/devices/system/cpu/cpu23/thermal_throttle",
+            "/sys/devices/system/cpu/cpu24/thermal_throttle",
+            "/sys/devices/system/cpu/cpu25/thermal_throttle",
+            "/sys/devices/system/cpu/cpu26/thermal_throttle",
+            "/sys/devices/system/cpu/cpu27/thermal_throttle",
+            "/sys/devices/system/cpu/cpu28/thermal_throttle",
+            "/sys/devices/system/cpu/cpu29/thermal_throttle",
+            "/sys/devices/system/cpu/cpu30/thermal_throttle",
+            "/sys/devices/system/cpu/cpu31/thermal_throttle",
+            "/sys/devices/system/cpu/cpu32/thermal_throttle",
+            "/sys/devices/system/cpu/cpu33/thermal_throttle",
+            "/sys/devices/system/cpu/cpu34/thermal_throttle",
+            "/sys/devices/system/cpu/cpu35/thermal_throttle",
+            "/sys/devices/system/cpu/cpu36/thermal_throttle",
+            "/sys/devices/system/cpu/cpu37/thermal_throttle",
+            "/sys/devices/system/cpu/cpu38/thermal_throttle",
+            "/sys/devices/system/cpu/cpu39/thermal_throttle",
+            "/sys/devices/system/cpu/cpu40/thermal_throttle",
+            "/sys/devices/system/cpu/cpu41/thermal_throttle",
+            "/sys/devices/system/cpu/cpu42/thermal_throttle",
+            "/sys/devices/system/cpu/cpu43/thermal_throttle",
+            "/sys/devices/system/cpu/cpu44/thermal_throttle",
+            "/sys/devices/system/cpu/cpu45/thermal_throttle",
+            "/sys/devices/system/cpu/cpu46/thermal_throttle",
+            "/sys/devices/system/cpu/cpu47/thermal_throttle",
+            "/sys/devices/system/cpu/cpu48/thermal_throttle",
+            "/sys/devices/system/cpu/cpu49/thermal_throttle",
+            "/sys/devices/system/cpu/cpu50/thermal_throttle",
+            "/sys/devices/system/cpu/cpu51/thermal_throttle",
+            "/sys/devices/system/cpu/cpu52/thermal_throttle",
+            "/sys/devices/system/cpu/cpu53/thermal_throttle",
+            "/sys/devices/system/cpu/cpu54/thermal_throttle",
+            "/sys/devices/system/cpu/cpu55/thermal_throttle"
+        ],
+        "readonlyPaths": [
+            "/proc/bus",
+            "/proc/fs",
+            "/proc/irq",
+            "/proc/sys",
+            "/proc/sysrq-trigger"
+        ]
+    }
+}
