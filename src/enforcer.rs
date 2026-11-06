@@ -79,6 +79,8 @@ impl Enforcer {
             verified_image_config,
             oci_version_settings,
         );
+        self.check_masked_paths(&mut violations, container_config, oci_version_settings);
+        self.check_readonly_paths(&mut violations, container_config, oci_version_settings);
 
         violations
     }
@@ -344,6 +346,78 @@ impl Enforcer {
                     actual: actual[key].clone(),
                 });
             }
+        }
+    }
+
+    /// oci_settings defines required masked paths. Additional paths from the
+    /// host containerd are allowed (masking is additive/restrictive).
+    fn check_masked_paths(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+        oci_version_settings: Option<&OciVersionSettings>,
+    ) {
+        let required: Vec<&str> = oci_version_settings
+            .map(|s| s.masked_paths.iter().map(|s| s.as_str()).collect())
+            .unwrap_or_default();
+
+        let actual: Vec<&str> = container_config
+            .linux()
+            .as_ref()
+            .and_then(|l| l.masked_paths().as_deref())
+            .unwrap_or_default()
+            .iter()
+            .map(|s| s.as_str())
+            .collect();
+
+        let missing: Vec<&str> = required
+            .iter()
+            .filter(|p| !actual.contains(p))
+            .copied()
+            .collect();
+
+        if !missing.is_empty() {
+            violations.push(Violation {
+                field: "linux.maskedPaths".into(),
+                expected: format!("at least {required:?}"),
+                actual: format!("missing {missing:?}"),
+            });
+        }
+    }
+
+    /// oci_settings defines required readonly paths. Additional paths from the
+    /// host containerd are allowed (readonly is additive/restrictive).
+    fn check_readonly_paths(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+        oci_version_settings: Option<&OciVersionSettings>,
+    ) {
+        let required: Vec<&str> = oci_version_settings
+            .map(|s| s.readonly_paths.iter().map(|s| s.as_str()).collect())
+            .unwrap_or_default();
+
+        let actual: Vec<&str> = container_config
+            .linux()
+            .as_ref()
+            .and_then(|l| l.readonly_paths().as_deref())
+            .unwrap_or_default()
+            .iter()
+            .map(|s| s.as_str())
+            .collect();
+
+        let missing: Vec<&str> = required
+            .iter()
+            .filter(|p| !actual.contains(p))
+            .copied()
+            .collect();
+
+        if !missing.is_empty() {
+            violations.push(Violation {
+                field: "linux.readonlyPaths".into(),
+                expected: format!("at least {required:?}"),
+                actual: format!("missing {missing:?}"),
+            });
         }
     }
 
