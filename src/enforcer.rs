@@ -72,6 +72,7 @@ impl Enforcer {
             pod_container,
             verified_image_config,
         );
+        self.check_terminal(&mut violations, container_config);
         self.check_no_new_privileges(&mut violations, container_config, pod_container);
         self.check_env(
             &mut violations,
@@ -260,6 +261,27 @@ impl Enforcer {
                 field: "process.user.additionalGids".into(),
                 expected: format!("{expected_additional_gids:?}"),
                 actual: format!("{actual_additional_gids:?}"),
+            });
+        }
+    }
+
+    /// We do not allow adding a terminal to a container.
+    fn check_terminal(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+    ) {
+        let actual = container_config
+            .process()
+            .as_ref()
+            .and_then(|p| p.terminal())
+            .unwrap_or(false);
+
+        if actual {
+            violations.push(Violation {
+                field: "process.terminal".into(),
+                expected: "false".into(),
+                actual: "true".into(),
             });
         }
     }

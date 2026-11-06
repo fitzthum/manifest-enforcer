@@ -6,7 +6,7 @@ TODO:
 - [x] process.cwd — `"/"`
 - [x] process.user.uid/gid — `{"uid": 0, "gid": 0}`
 - [x] process.user.additionalGids — `[0]`
-- [ ] process.terminal — `false` ??
+- [x] process.terminal — `false` ??
 - [x] process.capabilities — `{"bounding": ["CAP_FSETID", ...], "effective": [...], ...}`
 - [x] process.noNewPrivileges — `false`
 - [ ] annotations — `{"io.kubernetes.cri.container-name": "keep-sandbox-running", ...}` ??
