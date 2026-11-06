@@ -8,12 +8,14 @@ TODO:
 - [x] process.user.additionalGids — `[0]`
 - [ ] process.terminal — `false` ??
 - [ ] process.capabilities — `{"bounding": ["CAP_FSETID", ...], "effective": [...], ...}`
-- [ ] process.noNewPrivileges — `false`
-- [ ] process.apparmorProfile — `"cri-containerd.apparmor.d"` ??
-- [ ] process.oomScoreAdj — `999` ??
+- [x] process.noNewPrivileges — `false`
 - [ ] annotations — `{"io.kubernetes.cri.container-name": "keep-sandbox-running", ...}` ??
-- [ ] linux.resources.memory — `{"disableOOMKiller": false}` ??
-- [ ] linux.cgroupsPath — `"kubepods-burstable-pod...slice:cri-containerd:..."` ??
 - [x] linux.namespaces — `[{"type": "ipc", "path": "/var/run/sandbox-ns/ipc"}, ...]`
 - [x] linux.maskedPaths — `["/proc/asound", "/proc/acpi", ...]`
 - [x] linux.readonlyPaths — `["/proc/bus", "/proc/fs", ...]`
+
+Not verified by enforcer
+- process.apparmorProfile — `"cri-containerd.apparmor.d"` -- not used
+- linux.cgroupsPath — `"kubepods-burstable-pod...slice:cri-containerd:..."` -- kata agent
+- linux.resources.memory — `{"disableOOMKiller": false}` -- not confidential
+- process.oomScoreAdj — `999` -- not confidential

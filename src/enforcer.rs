@@ -72,6 +72,7 @@ impl Enforcer {
             pod_container,
             verified_image_config,
         );
+        self.check_no_new_privileges(&mut violations, container_config, pod_container);
         self.check_env(
             &mut violations,
             container_config,
@@ -257,7 +258,39 @@ impl Enforcer {
         }
     }
 
-    /// Env vars are merged from: image config, pod spec container env, and
+    /// Derived from securityContext.allowPrivilegeEscalation (container -> pod).
+    /// allowPrivilegeEscalation=false means noNewPrivileges=true.
+    /// Default is allowPrivilegeEscalation=true (noNewPrivileges=false).
+    fn check_no_new_privileges(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+        pod_container: Option<&Container>,
+    ) {
+        let container_sc = pod_container.and_then(|c| c.security_context.as_ref());
+
+        let allow_escalation = container_sc
+            .and_then(|sc| sc.allow_privilege_escalation)
+            .unwrap_or(true);
+
+        let expected = !allow_escalation;
+
+        let actual = container_config
+            .process()
+            .as_ref()
+            .and_then(|p| p.no_new_privileges())
+            .unwrap_or(false);
+
+        if actual != expected {
+            violations.push(Violation {
+                field: "process.noNewPrivileges".into(),
+                expected: expected.to_string(),
+                actual: actual.to_string(),
+            });
+        }
+    }
+
+    /// Env vars are merged from image config, pod spec container env, and
     /// cluster service discovery (if enableServiceLinks is true).
     ///
     /// Pod spec env vars override image env vars with the same key.
@@ -488,8 +521,6 @@ impl Enforcer {
     }
 }
 
-/// Parse the image config User string into (uid, gid).
-/// Handles "uid", "uid:gid", and returns None for non-numeric values.
 fn parse_image_user(user: Option<&str>) -> (Option<u32>, Option<u32>) {
     let Some(user) = user.filter(|s| !s.is_empty()) else {
         return (None, None);
