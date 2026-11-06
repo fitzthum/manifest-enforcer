@@ -50,6 +50,12 @@ impl Enforcer {
             pod_container,
             verified_image_config,
         );
+        self.check_user(
+            &mut violations,
+            container_config,
+            pod_container,
+            verified_image_config,
+        );
 
         violations
     }
@@ -134,6 +140,93 @@ impl Enforcer {
         }
     }
 
+    /// Checks uid, gid, and additionalGids.
+    ///
+    /// uid/gid: container securityContext -> pod securityContext -> image User -> default 0:0
+    /// additionalGids: primary gid + pod supplementalGroups + pod fsGroup
+    ///
+    /// Image User is only parsed as numeric for now (e.g. "1000" or "1000:2000").
+    /// Username resolution from /etc/passwd and /etc/group is not yet implemented.
+    fn check_user(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+        pod_container: Option<&Container>,
+        verified_image_config: Option<&ImageConfig>,
+    ) {
+        let container_sc = pod_container.and_then(|c| c.security_context.as_ref());
+        let pod_sc = self.pod_spec.security_context.as_ref();
+
+        let (image_uid, image_gid) =
+            parse_image_user(verified_image_config.and_then(|ic| ic.user().as_deref()));
+
+        let expected_uid = container_sc
+            .and_then(|sc| sc.run_as_user)
+            .or_else(|| pod_sc.and_then(|sc| sc.run_as_user))
+            .map(|u| u as u32)
+            .or(image_uid)
+            .unwrap_or(0);
+
+        let expected_gid = container_sc
+            .and_then(|sc| sc.run_as_group)
+            .or_else(|| pod_sc.and_then(|sc| sc.run_as_group))
+            .map(|g| g as u32)
+            .or(image_gid)
+            .unwrap_or(0);
+
+        // containerd always includes the primary GID
+        let mut expected_additional_gids: Vec<u32> = vec![expected_gid];
+
+        if let Some(supplemental) = pod_sc.and_then(|sc| sc.supplemental_groups.as_ref()) {
+            for gid in supplemental {
+                let gid = *gid as u32;
+                if !expected_additional_gids.contains(&gid) {
+                    expected_additional_gids.push(gid);
+                }
+            }
+        }
+
+        if let Some(fs_group) = pod_sc.and_then(|sc| sc.fs_group) {
+            let gid = fs_group as u32;
+            if !expected_additional_gids.contains(&gid) {
+                expected_additional_gids.push(gid);
+            }
+        }
+
+        let process = container_config.process().as_ref();
+        let (actual_uid, actual_gid) = process
+            .map(|p| (p.user().uid(), p.user().gid()))
+            .unwrap_or((0, 0));
+        let actual_additional_gids: Vec<u32> = process
+            .and_then(|p| p.user().additional_gids().as_ref())
+            .cloned()
+            .unwrap_or_default();
+
+        if actual_uid != expected_uid {
+            violations.push(Violation {
+                field: "process.user.uid".into(),
+                expected: expected_uid.to_string(),
+                actual: actual_uid.to_string(),
+            });
+        }
+
+        if actual_gid != expected_gid {
+            violations.push(Violation {
+                field: "process.user.gid".into(),
+                expected: expected_gid.to_string(),
+                actual: actual_gid.to_string(),
+            });
+        }
+
+        if actual_additional_gids != expected_additional_gids {
+            violations.push(Violation {
+                field: "process.user.additionalGids".into(),
+                expected: format!("{expected_additional_gids:?}"),
+                actual: format!("{actual_additional_gids:?}"),
+            });
+        }
+    }
+
     /// pod_spec -> verified_image -> default
     fn check_cwd(
         &self,
@@ -164,5 +257,19 @@ impl Enforcer {
                 actual: actual.into_owned(),
             });
         }
+    }
+}
+
+/// Parse the image config User string into (uid, gid).
+/// Handles "uid", "uid:gid", and returns None for non-numeric values.
+fn parse_image_user(user: Option<&str>) -> (Option<u32>, Option<u32>) {
+    let Some(user) = user.filter(|s| !s.is_empty()) else {
+        return (None, None);
+    };
+
+    if let Some((uid_str, gid_str)) = user.split_once(':') {
+        (uid_str.parse().ok(), gid_str.parse().ok())
+    } else {
+        (user.parse().ok(), None)
     }
 }

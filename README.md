@@ -4,8 +4,8 @@ TODO:
 - [x] process.args — `["/bin/sh", "-c", "sleep 3600"]`
 - [ ] process.env — `["PATH=/usr/local/bin:...", "KUBERNETES_SERVICE_PORT=443", ...]`
 - [x] process.cwd — `"/"`
-- [ ] process.user.uid/gid — `{"uid": 0, "gid": 0}`
-- [ ] process.user.additionalGids — `[0]`
+- [x] process.user.uid/gid — `{"uid": 0, "gid": 0}`
+- [x] process.user.additionalGids — `[0]`
 - [ ] process.terminal — `false` ??
 - [ ] process.capabilities — `{"bounding": ["CAP_FSETID", ...], "effective": [...], ...}`
 - [ ] process.noNewPrivileges — `false`
