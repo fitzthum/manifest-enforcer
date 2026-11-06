@@ -12,4 +12,6 @@ pub struct OciVersionSettings {
     pub masked_paths: Vec<String>,
     #[serde(default)]
     pub readonly_paths: Vec<String>,
+    #[serde(default)]
+    pub namespaces: Vec<String>,
 }

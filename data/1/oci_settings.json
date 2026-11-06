@@ -20,6 +20,13 @@
             "/proc/irq",
             "/proc/sys",
             "/proc/sysrq-trigger"
+        ],
+        "namespaces": [
+            "ipc",
+            "uts",
+            "mount",
+            "cgroup",
+            "pid"
         ]
     }
 }

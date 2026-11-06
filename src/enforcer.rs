@@ -81,6 +81,7 @@ impl Enforcer {
         );
         self.check_masked_paths(&mut violations, container_config, oci_version_settings);
         self.check_readonly_paths(&mut violations, container_config, oci_version_settings);
+        self.check_namespaces(&mut violations, container_config, oci_version_settings);
 
         violations
     }
@@ -381,6 +382,39 @@ impl Enforcer {
                 field: "linux.maskedPaths".into(),
                 expected: format!("at least {required:?}"),
                 actual: format!("missing {missing:?}"),
+            });
+        }
+    }
+
+    /// Namespaces must match oci settings exactly.
+    /// Namespace paths are not checked.
+    /// The Kata Agent is assumed to generate the paths correctly.
+    fn check_namespaces(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+        oci_version_settings: Option<&OciVersionSettings>,
+    ) {
+        let mut expected: Vec<&str> = oci_version_settings
+            .map(|s| s.namespaces.iter().map(|s| s.as_str()).collect())
+            .unwrap_or_default();
+        expected.sort();
+
+        let mut actual: Vec<String> = container_config
+            .linux()
+            .as_ref()
+            .and_then(|l| l.namespaces().as_deref())
+            .unwrap_or_default()
+            .iter()
+            .map(|ns| serde_json::to_value(ns.typ()).unwrap().as_str().unwrap().to_string())
+            .collect();
+        actual.sort();
+
+        if actual.iter().map(|s| s.as_str()).collect::<Vec<_>>() != expected {
+            violations.push(Violation {
+                field: "linux.namespaces".into(),
+                expected: format!("{expected:?}"),
+                actual: format!("{actual:?}"),
             });
         }
     }

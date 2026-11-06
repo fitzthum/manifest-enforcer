@@ -14,6 +14,6 @@ TODO:
 - [ ] annotations — `{"io.kubernetes.cri.container-name": "keep-sandbox-running", ...}` ??
 - [ ] linux.resources.memory — `{"disableOOMKiller": false}` ??
 - [ ] linux.cgroupsPath — `"kubepods-burstable-pod...slice:cri-containerd:..."` ??
-- [ ] linux.namespaces — `[{"type": "ipc", "path": "/var/run/sandbox-ns/ipc"}, ...]`
+- [x] linux.namespaces — `[{"type": "ipc", "path": "/var/run/sandbox-ns/ipc"}, ...]`
 - [x] linux.maskedPaths — `["/proc/asound", "/proc/acpi", ...]`
 - [x] linux.readonlyPaths — `["/proc/bus", "/proc/fs", ...]`
