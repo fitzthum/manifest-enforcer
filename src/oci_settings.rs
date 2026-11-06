@@ -2,12 +2,14 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 /// Keyed by ociVersion (e.g. "1.3.0").
-pub type OciSettings = HashMap<String, OciVersionSettings>;
+pub type OciSettingsMap = HashMap<String, OciSettings>;
 
 #[derive(Debug, Deserialize)]
-pub struct OciVersionSettings {
+pub struct OciSettings {
     #[serde(default)]
     pub default_env: HashMap<String, String>,
+    #[serde(default)]
+    pub mounts: Vec<OciMount>,
     #[serde(default)]
     pub masked_paths: Vec<String>,
     #[serde(default)]
@@ -16,4 +18,14 @@ pub struct OciVersionSettings {
     pub namespaces: Vec<String>,
     #[serde(default)]
     pub capabilities: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OciMount {
+    pub destination: String,
+    #[serde(rename = "type")]
+    pub mount_type: String,
+    pub source: String,
+    #[serde(default)]
+    pub options: Vec<String>,
 }

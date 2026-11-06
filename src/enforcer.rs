@@ -1,6 +1,6 @@
 use crate::cluster_settings::ClusterSettings;
 use crate::image::{ImageConfig, ImageConfigProvider};
-use crate::oci_settings::{OciSettings, OciVersionSettings};
+use crate::oci_settings::{OciSettings, OciSettingsMap};
 use k8s_openapi::api::core::v1::{Container, PodSpec};
 use oci_spec::runtime::Spec;
 use std::collections::HashMap;
@@ -29,7 +29,7 @@ pub struct Enforcer {
     pod_spec: PodSpec,
     image_provider: Box<dyn ImageConfigProvider>,
     cluster_settings: ClusterSettings,
-    oci_settings: OciSettings,
+    oci_settings: OciSettingsMap,
 }
 
 impl Enforcer {
@@ -37,7 +37,7 @@ impl Enforcer {
         pod_spec: PodSpec,
         image_provider: Box<dyn ImageConfigProvider>,
         cluster_settings: ClusterSettings,
-        oci_settings: OciSettings,
+        oci_settings: OciSettingsMap,
     ) -> Self {
         Self {
             pod_spec,
@@ -52,7 +52,7 @@ impl Enforcer {
 
         let pod_container = self.expected_pod_container(container_config);
         let verified_image_config = self.verified_image_config(container_config);
-        let oci_version_settings = self.oci_version_settings(container_config);
+        let oci_settings = self.oci_settings_for_version(container_config);
 
         self.check_cwd(
             &mut violations,
@@ -79,17 +79,23 @@ impl Enforcer {
             container_config,
             pod_container,
             verified_image_config,
-            oci_version_settings,
+            oci_settings,
         );
         self.check_capabilities(
             &mut violations,
             container_config,
             pod_container,
-            oci_version_settings,
+            oci_settings,
         );
-        self.check_masked_paths(&mut violations, container_config, oci_version_settings);
-        self.check_readonly_paths(&mut violations, container_config, oci_version_settings);
-        self.check_namespaces(&mut violations, container_config, oci_version_settings);
+        crate::mounts::check_mounts(
+            &mut violations,
+            container_config,
+            &self.pod_spec,
+            oci_settings,
+        );
+        self.check_masked_paths(&mut violations, container_config, oci_settings);
+        self.check_readonly_paths(&mut violations, container_config, oci_settings);
+        self.check_namespaces(&mut violations, container_config, oci_settings);
 
         violations
     }
@@ -106,7 +112,7 @@ impl Enforcer {
             .find(|c| c.name == *name)
     }
 
-    fn oci_version_settings(&self, container_config: &Spec) -> Option<&OciVersionSettings> {
+    fn oci_settings_for_version(&self, container_config: &Spec) -> Option<&OciSettings> {
         self.oci_settings.get(container_config.version())
     }
 
@@ -329,9 +335,9 @@ impl Enforcer {
         container_config: &Spec,
         pod_container: Option<&Container>,
         verified_image_config: Option<&ImageConfig>,
-        oci_version_settings: Option<&OciVersionSettings>,
+        oci_settings: Option<&OciSettings>,
     ) {
-        let mut expected: HashMap<String, String> = oci_version_settings
+        let mut expected: HashMap<String, String> = oci_settings
             .map(|s| s.default_env.clone())
             .unwrap_or_default();
 
@@ -411,15 +417,21 @@ impl Enforcer {
         }
     }
 
+    /// Mounts are created from a number of sources.
+    /// Some mounts are part of the oci-settings.
+    /// There are also a number entries in the pod-spec
+    /// that can result in a mount.
+    ///
+    /// For now, we only handle a few cases.
     /// oci_settings defines required masked paths. Additional paths from the
     /// host containerd are allowed (masking is additive/restrictive).
     fn check_masked_paths(
         &self,
         violations: &mut Vec<Violation>,
         container_config: &Spec,
-        oci_version_settings: Option<&OciVersionSettings>,
+        oci_settings: Option<&OciSettings>,
     ) {
-        let required: Vec<&str> = oci_version_settings
+        let required: Vec<&str> = oci_settings
             .map(|s| s.masked_paths.iter().map(|s| s.as_str()).collect())
             .unwrap_or_default();
 
@@ -455,10 +467,10 @@ impl Enforcer {
         violations: &mut Vec<Violation>,
         container_config: &Spec,
         pod_container: Option<&Container>,
-        oci_version_settings: Option<&OciVersionSettings>,
+        oci_settings: Option<&OciSettings>,
     ) {
         // Start with default caps from OCI settings
-        let mut expected: Vec<String> = oci_version_settings
+        let mut expected: Vec<String> = oci_settings
             .map(|s| {
                 s.capabilities
                     .iter()
@@ -551,9 +563,9 @@ impl Enforcer {
         &self,
         violations: &mut Vec<Violation>,
         container_config: &Spec,
-        oci_version_settings: Option<&OciVersionSettings>,
+        oci_settings: Option<&OciSettings>,
     ) {
-        let mut expected: Vec<&str> = oci_version_settings
+        let mut expected: Vec<&str> = oci_settings
             .map(|s| s.namespaces.iter().map(|s| s.as_str()).collect())
             .unwrap_or_default();
         expected.sort();
@@ -583,9 +595,9 @@ impl Enforcer {
         &self,
         violations: &mut Vec<Violation>,
         container_config: &Spec,
-        oci_version_settings: Option<&OciVersionSettings>,
+        oci_settings: Option<&OciSettings>,
     ) {
-        let required: Vec<&str> = oci_version_settings
+        let required: Vec<&str> = oci_settings
             .map(|s| s.readonly_paths.iter().map(|s| s.as_str()).collect())
             .unwrap_or_default();
 

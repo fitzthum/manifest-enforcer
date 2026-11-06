@@ -2,7 +2,7 @@ use k8s_openapi::api::core::v1::PodSpec;
 use manifest_enforcer::cluster_settings::ClusterSettings;
 use manifest_enforcer::enforcer::Enforcer;
 use manifest_enforcer::meta_store::MetaStore;
-use manifest_enforcer::oci_settings::OciSettings;
+use manifest_enforcer::oci_settings::OciSettingsMap;
 use oci_spec::runtime::Spec;
 use rstest::rstest;
 
@@ -27,7 +27,7 @@ fn test_valid_config(
         serde_json::from_str(&std::fs::read_to_string(meta_store_path).unwrap()).unwrap();
     let cluster_settings: ClusterSettings =
         serde_json::from_str(&std::fs::read_to_string(cluster_settings_path).unwrap()).unwrap();
-    let oci_settings: OciSettings =
+    let oci_settings: OciSettingsMap =
         serde_json::from_str(&std::fs::read_to_string(oci_settings_path).unwrap()).unwrap();
     let config: Spec =
         serde_json::from_str(&std::fs::read_to_string(config_path).unwrap()).unwrap();
