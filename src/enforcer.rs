@@ -80,6 +80,12 @@ impl Enforcer {
             verified_image_config,
             oci_version_settings,
         );
+        self.check_capabilities(
+            &mut violations,
+            container_config,
+            pod_container,
+            oci_version_settings,
+        );
         self.check_masked_paths(&mut violations, container_config, oci_version_settings);
         self.check_readonly_paths(&mut violations, container_config, oci_version_settings);
         self.check_namespaces(&mut violations, container_config, oci_version_settings);
@@ -416,6 +422,103 @@ impl Enforcer {
                 expected: format!("at least {required:?}"),
                 actual: format!("missing {missing:?}"),
             });
+        }
+    }
+
+    /// OCI defaults from oci_settings, modified by pod spec add/drop.
+    /// add/drop apply to bounding, effective, and permitted.
+    /// Inheritable and ambient are expected to be empty.
+    fn check_capabilities(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+        pod_container: Option<&Container>,
+        oci_version_settings: Option<&OciVersionSettings>,
+    ) {
+        // Start with default caps from OCI settings
+        let mut expected: Vec<String> = oci_version_settings
+            .map(|s| {
+                s.capabilities
+                    .iter()
+                    .map(|c| c.strip_prefix("CAP_").unwrap_or(c).to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        // The pod spec can add and remove caps
+        let k8s_caps = pod_container
+            .and_then(|c| c.security_context.as_ref())
+            .and_then(|sc| sc.capabilities.as_ref());
+
+        if let Some(caps) = k8s_caps {
+            if let Some(drop) = &caps.drop {
+                if drop.iter().any(|c| c == "ALL") {
+                    expected.clear();
+                } else {
+                    let drop_normalized: Vec<String> = drop
+                        .iter()
+                        .map(|c| c.strip_prefix("CAP_").unwrap_or(c).to_string())
+                        .collect();
+                    expected.retain(|c| !drop_normalized.contains(c));
+                }
+            }
+            if let Some(add) = &caps.add {
+                for cap in add {
+                    let normalized = cap.strip_prefix("CAP_").unwrap_or(cap).to_string();
+                    if !expected.contains(&normalized) {
+                        expected.push(normalized);
+                    }
+                }
+            }
+        }
+
+        expected.sort();
+
+        let actual_caps = container_config
+            .process()
+            .as_ref()
+            .and_then(|p| p.capabilities().as_ref());
+
+        // With containerd, these should be equal
+        let cap_sets = [
+            ("bounding", actual_caps.and_then(|c| c.bounding().as_ref())),
+            ("effective", actual_caps.and_then(|c| c.effective().as_ref())),
+            ("permitted", actual_caps.and_then(|c| c.permitted().as_ref())),
+        ];
+
+        for (name, actual) in cap_sets {
+            let mut actual_sorted: Vec<String> = actual
+                .map(|caps| caps.iter().map(|c| c.to_string()).collect())
+                .unwrap_or_default();
+            actual_sorted.sort();
+
+            if actual_sorted != expected {
+                violations.push(Violation {
+                    field: format!("process.capabilities.{name}"),
+                    expected: format!("{expected:?}"),
+                    actual: format!("{actual_sorted:?}"),
+                });
+            }
+        }
+
+        // With containerd these are expected to be empty.
+        let empty_sets = [
+            ("inheritable", actual_caps.and_then(|c| c.inheritable().as_ref())),
+            ("ambient", actual_caps.and_then(|c| c.ambient().as_ref())),
+        ];
+
+        for (name, actual) in empty_sets {
+            let actual_list: Vec<String> = actual
+                .map(|caps| caps.iter().map(|c| c.to_string()).collect())
+                .unwrap_or_default();
+
+            if !actual_list.is_empty() {
+                violations.push(Violation {
+                    field: format!("process.capabilities.{name}"),
+                    expected: "[]".into(),
+                    actual: format!("{actual_list:?}"),
+                });
+            }
         }
     }
 
