@@ -44,6 +44,12 @@ impl Enforcer {
             pod_container,
             verified_image_config,
         );
+        self.check_args(
+            &mut violations,
+            container_config,
+            pod_container,
+            verified_image_config,
+        );
 
         violations
     }
@@ -68,7 +74,67 @@ impl Enforcer {
         self.image_provider.config_for_reference(reference)
     }
 
-    /// pod_spec -> verified_container_image -> default
+    /// pod_spec -> verified_image
+    ///
+    /// There is a difference in terminology between the pod spec and the
+    /// container image.
+    ///
+    /// More specifically, the cmd of the pod spec overrides
+    /// the entrypoint of the container image and the
+    /// args of the pod spec override the command of the entrypoint.
+    ///
+    /// The final args can be composed of information from both sources,
+    /// e.g. if the pod sets args but not an entrypoint.
+    fn check_args(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+        pod_container: Option<&Container>,
+        verified_image_config: Option<&ImageConfig>,
+    ) {
+        let pod_command = pod_container.and_then(|c| c.command.as_deref());
+        let pod_args = pod_container.and_then(|c| c.args.as_deref());
+        let image_entrypoint = verified_image_config.and_then(|ic| ic.entrypoint().as_deref());
+        let image_cmd = verified_image_config.and_then(|ic| ic.cmd().as_deref());
+
+        // Note that we do not check for invalid combinations in the pod_spec plus image
+        // (e.g. neither one setting any entrypoint) since these configs are trusted.
+        let expected: Vec<&str> = match (pod_command, pod_args) {
+            (Some(cmd), Some(args)) => cmd.iter().chain(args).map(|s| s.as_str()).collect(),
+            (Some(cmd), None) => cmd.iter().map(|s| s.as_str()).collect(),
+            (None, Some(args)) => image_entrypoint
+                .unwrap_or_default()
+                .iter()
+                .map(|s| s.as_str())
+                .chain(args.iter().map(|s| s.as_str()))
+                .collect(),
+            (None, None) => image_entrypoint
+                .unwrap_or_default()
+                .iter()
+                .chain(image_cmd.unwrap_or_default().iter())
+                .map(|s| s.as_str())
+                .collect(),
+        };
+
+        let actual: Vec<&str> = container_config
+            .process()
+            .as_ref()
+            .and_then(|p| p.args().as_deref())
+            .unwrap_or_default()
+            .iter()
+            .map(|s| s.as_str())
+            .collect();
+
+        if actual != expected {
+            violations.push(Violation {
+                field: "process.args".into(),
+                expected: format!("{expected:?}"),
+                actual: format!("{actual:?}"),
+            });
+        }
+    }
+
+    /// pod_spec -> verified_image -> default
     fn check_cwd(
         &self,
         violations: &mut Vec<Violation>,

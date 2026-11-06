@@ -1,7 +1,7 @@
 TODO:
 
 - [ ] mounts — `[{"destination": "/proc", "type": "proc", "source": "proc", "options": [...]}, ...]`
-- [ ] process.args — `["/bin/sh", "-c", "sleep 3600"]`
+- [x] process.args — `["/bin/sh", "-c", "sleep 3600"]`
 - [ ] process.env — `["PATH=/usr/local/bin:...", "KUBERNETES_SERVICE_PORT=443", ...]`
 - [x] process.cwd — `"/"`
 - [ ] process.user.uid/gid — `{"uid": 0, "gid": 0}`
