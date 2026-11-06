@@ -1,24 +1,38 @@
 use k8s_openapi::api::core::v1::PodSpec;
+use manifest_enforcer::cluster_settings::ClusterSettings;
 use manifest_enforcer::enforcer::Enforcer;
 use manifest_enforcer::meta_store::MetaStore;
+use manifest_enforcer::oci_settings::OciSettings;
 use oci_spec::runtime::Spec;
 use rstest::rstest;
 
 #[rstest]
-#[case::basic_cuda_pod("data/1/pod.json", "data/1/meta_store.json", "data/1/c1.json")]
+#[case::basic_cuda_pod(
+    "data/1/pod.json",
+    "data/1/meta_store.json",
+    "data/1/cluster_settings.json",
+    "data/1/oci_settings.json",
+    "data/1/c1.json",
+)]
 fn test_valid_config(
     #[case] pod_path: &str,
     #[case] meta_store_path: &str,
+    #[case] cluster_settings_path: &str,
+    #[case] oci_settings_path: &str,
     #[case] config_path: &str,
 ) {
     let pod_spec: PodSpec =
         serde_json::from_str(&std::fs::read_to_string(pod_path).unwrap()).unwrap();
     let image_store: MetaStore =
         serde_json::from_str(&std::fs::read_to_string(meta_store_path).unwrap()).unwrap();
+    let cluster_settings: ClusterSettings =
+        serde_json::from_str(&std::fs::read_to_string(cluster_settings_path).unwrap()).unwrap();
+    let oci_settings: OciSettings =
+        serde_json::from_str(&std::fs::read_to_string(oci_settings_path).unwrap()).unwrap();
     let config: Spec =
         serde_json::from_str(&std::fs::read_to_string(config_path).unwrap()).unwrap();
 
-    let enforcer = Enforcer::new(pod_spec, Box::new(image_store));
+    let enforcer = Enforcer::new(pod_spec, Box::new(image_store), cluster_settings, oci_settings);
     let violations = enforcer.validate(&config);
 
     assert!(

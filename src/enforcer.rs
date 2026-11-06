@@ -1,6 +1,9 @@
+use crate::cluster_settings::ClusterSettings;
 use crate::image::{ImageConfig, ImageConfigProvider};
+use crate::oci_settings::{OciSettings, OciVersionSettings};
 use k8s_openapi::api::core::v1::{Container, PodSpec};
 use oci_spec::runtime::Spec;
+use std::collections::HashMap;
 
 #[derive(Debug)]
 pub struct Violation {
@@ -19,16 +22,28 @@ impl std::fmt::Display for Violation {
     }
 }
 
+/// Env var keys that are injected by the runtime and not yet validated.
+const SKIPPED_ENV_KEYS: &[&str] = &["HOSTNAME"];
+
 pub struct Enforcer {
     pod_spec: PodSpec,
     image_provider: Box<dyn ImageConfigProvider>,
+    cluster_settings: ClusterSettings,
+    oci_settings: OciSettings,
 }
 
 impl Enforcer {
-    pub fn new(pod_spec: PodSpec, image_provider: Box<dyn ImageConfigProvider>) -> Self {
+    pub fn new(
+        pod_spec: PodSpec,
+        image_provider: Box<dyn ImageConfigProvider>,
+        cluster_settings: ClusterSettings,
+        oci_settings: OciSettings,
+    ) -> Self {
         Self {
             pod_spec,
             image_provider,
+            cluster_settings,
+            oci_settings,
         }
     }
 
@@ -37,6 +52,7 @@ impl Enforcer {
 
         let pod_container = self.expected_pod_container(container_config);
         let verified_image_config = self.verified_image_config(container_config);
+        let oci_version_settings = self.oci_version_settings(container_config);
 
         self.check_cwd(
             &mut violations,
@@ -56,6 +72,13 @@ impl Enforcer {
             pod_container,
             verified_image_config,
         );
+        self.check_env(
+            &mut violations,
+            container_config,
+            pod_container,
+            verified_image_config,
+            oci_version_settings,
+        );
 
         violations
     }
@@ -70,6 +93,10 @@ impl Enforcer {
             .iter()
             .chain(self.pod_spec.init_containers.iter().flatten())
             .find(|c| c.name == *name)
+    }
+
+    fn oci_version_settings(&self, container_config: &Spec) -> Option<&OciVersionSettings> {
+        self.oci_settings.get(container_config.version())
     }
 
     fn verified_image_config(&self, container_config: &Spec) -> Option<&ImageConfig> {
@@ -224,6 +251,99 @@ impl Enforcer {
                 expected: format!("{expected_additional_gids:?}"),
                 actual: format!("{actual_additional_gids:?}"),
             });
+        }
+    }
+
+    /// Env vars are merged from: image config, pod spec container env, and
+    /// cluster service discovery (if enableServiceLinks is true).
+    ///
+    /// Pod spec env vars override image env vars with the same key.
+    /// valueFrom (configMap, secret, fieldRef) is not yet handled.
+    fn check_env(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+        pod_container: Option<&Container>,
+        verified_image_config: Option<&ImageConfig>,
+        oci_version_settings: Option<&OciVersionSettings>,
+    ) {
+        let mut expected: HashMap<String, String> = oci_version_settings
+            .map(|s| s.default_env.clone())
+            .unwrap_or_default();
+
+        // image env vars (override defaults)
+        if let Some(env) = verified_image_config.and_then(|ic| ic.env().as_ref()) {
+            for var in env {
+                if let Some((key, value)) = var.split_once('=') {
+                    expected.insert(key.to_string(), value.to_string());
+                }
+            }
+        }
+
+        // pod spec container env
+        if let Some(env) = pod_container.and_then(|c| c.env.as_ref()) {
+            for var in env {
+                if let Some(value) = &var.value {
+                    expected.insert(var.name.clone(), value.clone());
+                }
+            }
+        } 
+
+        // service discovery env vars
+        if self.pod_spec.enable_service_links.unwrap_or(true) {
+            for (key, value) in self.cluster_settings.service_env_vars() {
+                expected.insert(key, value);
+            }
+        }
+
+        let actual: HashMap<String, String> = container_config
+            .process()
+            .as_ref()
+            .and_then(|p| p.env().as_ref())
+            .map(|env| {
+                env.iter()
+                    .filter_map(|var| var.split_once('='))
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        for key in SKIPPED_ENV_KEYS {
+            expected.remove(*key);
+        }
+
+        for (key, expected_val) in &expected {
+            if SKIPPED_ENV_KEYS.contains(&key.as_str()) {
+                continue;
+            }
+            match actual.get(key) {
+                None => violations.push(Violation {
+                    field: format!("process.env.{key}"),
+                    expected: expected_val.clone(),
+                    actual: "<missing>".into(),
+                }),
+                Some(actual_val) if actual_val != expected_val => {
+                    violations.push(Violation {
+                        field: format!("process.env.{key}"),
+                        expected: expected_val.clone(),
+                        actual: actual_val.clone(),
+                    });
+                }
+                _ => {}
+            }
+        }
+
+        for key in actual.keys() {
+            if SKIPPED_ENV_KEYS.contains(&key.as_str()) {
+                continue;
+            }
+            if !expected.contains_key(key) {
+                violations.push(Violation {
+                    field: format!("process.env.{key}"),
+                    expected: "<not set>".into(),
+                    actual: actual[key].clone(),
+                });
+            }
         }
     }
 
