@@ -14,6 +14,13 @@ use rstest::rstest;
     "data/1/oci_settings.json",
     "data/1/c1.json",
 )]
+#[case::identity_and_volumes(
+    "data/2/pod.json",
+    "data/2/meta_store.json",
+    "data/2/cluster_settings.json",
+    "data/2/oci_settings.json",
+    "data/2/c1.json",
+)]
 fn test_valid_config(
     #[case] pod_path: &str,
     #[case] meta_store_path: &str,
