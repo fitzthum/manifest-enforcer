@@ -93,6 +93,9 @@ impl Enforcer {
             &self.pod_spec,
             oci_settings,
         );
+        if let Some(annotations) = container_config.annotations() {
+            crate::annotations::check_annotations(&mut violations, annotations, pod_container);
+        }
         self.check_masked_paths(&mut violations, container_config, oci_settings);
         self.check_readonly_paths(&mut violations, container_config, oci_settings);
         self.check_namespaces(&mut violations, container_config, oci_settings);

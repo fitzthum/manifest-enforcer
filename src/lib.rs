@@ -1,3 +1,4 @@
+pub mod annotations;
 pub mod cluster_settings;
 pub mod enforcer;
 pub mod image;
