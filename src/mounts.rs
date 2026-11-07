@@ -1,17 +1,8 @@
 use crate::enforcer::Violation;
 use crate::oci_settings::OciSettings;
-use k8s_openapi::api::core::v1::PodSpec;
+use k8s_openapi::api::core::v1::{Container, PodSpec};
 use oci_spec::runtime::{Mount, Spec};
 use std::path::Path;
-
-// These are always present, so don't put them into the cluster settings file.
-const INFRA_MOUNTS: &[(&str, &str, &[&str])] = &[
-    ("/etc/hosts", "bind", &["rbind", "rprivate", "rw"]),
-    ("/etc/hostname", "bind", &["rbind", "rprivate", "rw"]),
-    ("/etc/resolv.conf", "bind", &["rbind", "rprivate", "rw"]),
-    ("/dev/termination-log", "bind", &["rbind", "rprivate", "rw"]),
-    ("/dev/shm", "bind", &["rbind"]),
-];
 
 const SA_MOUNT_PATH: &str = "/var/run/secrets/kubernetes.io/serviceaccount";
 
@@ -25,13 +16,20 @@ pub fn check_mounts(
     violations: &mut Vec<Violation>,
     container_config: &Spec,
     pod_spec: &PodSpec,
+    pod_container: Option<&Container>,
     oci_settings: Option<&OciSettings>,
 ) {
     let empty = Vec::new();
     let actual_mounts = container_config.mounts().as_ref().unwrap_or(&empty);
 
+    // whether the root filesystem is readonly affects some mount options
+    let read_only_root = pod_container
+        .and_then(|c| c.security_context.as_ref())
+        .and_then(|sc| sc.read_only_root_filesystem)
+        .unwrap_or(false);
+
     check_oci_default_mounts(violations, actual_mounts, oci_settings);
-    check_infra_mounts(violations, actual_mounts);
+    check_infra_mounts(violations, actual_mounts, read_only_root);
     check_sa_mount(violations, actual_mounts, pod_spec);
 }
 
@@ -47,8 +45,22 @@ fn check_oci_default_mounts(
     }
 }
 
-fn check_infra_mounts(violations: &mut Vec<Violation>, actual_mounts: &[Mount]) {
-    for (path, expected_type, expected_opts) in INFRA_MOUNTS {
+fn check_infra_mounts(violations: &mut Vec<Violation>, actual_mounts: &[Mount], read_only_root: bool) {
+    let rw_or_ro: &[&str] = if read_only_root {
+        &["rbind", "rprivate", "ro"]
+    } else {
+        &["rbind", "rprivate", "rw"]
+    };
+
+    let infra_mounts: &[(&str, &str, &[&str])] = &[
+        ("/etc/hosts", "bind", &["rbind", "rprivate", "rw"]),
+        ("/etc/hostname", "bind", rw_or_ro),
+        ("/etc/resolv.conf", "bind", rw_or_ro),
+        ("/dev/termination-log", "bind", &["rbind", "rprivate", "rw"]),
+        ("/dev/shm", "bind", &["rbind"]),
+    ];
+
+    for (path, expected_type, expected_opts) in infra_mounts {
         require_mount(violations, actual_mounts, path, expected_type, expected_opts);
     }
 }

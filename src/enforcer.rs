@@ -91,6 +91,7 @@ impl Enforcer {
             &mut violations,
             container_config,
             &self.pod_spec,
+            pod_container,
             oci_settings,
         );
         if let Some(annotations) = container_config.annotations() {
