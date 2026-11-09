@@ -17,6 +17,7 @@ pub struct MountChecker {
     actual_mounts: Vec<Mount>,
     read_only_root: bool,
     pod_spec: PodSpec,
+    pod_container: Option<Container>,
     oci_settings: Option<OciSettings>,
     known: HashSet<String>,
     violations: Vec<Violation>,
@@ -38,6 +39,7 @@ impl MountChecker {
             actual_mounts: container_config.mounts().clone().unwrap_or_default(),
             read_only_root,
             pod_spec: pod_spec.clone(),
+            pod_container: pod_container.cloned(),
             oci_settings: oci_settings.cloned(),
             known: HashSet::new(),
             violations: Vec::new(),
@@ -48,6 +50,7 @@ impl MountChecker {
         self.check_oci_defaults();
         self.check_infra();
         self.check_sa();
+        self.check_volumes();
         self.check_unexpected();
         self.violations
     }
@@ -125,20 +128,34 @@ impl MountChecker {
     }
 
     fn check_sa(&mut self) {
-        self.known.insert(SA_MOUNT_PATH.to_string());
-        match self.pod_spec.automount_service_account_token {
-            Some(false) => {
-                if self.actual_mounts.iter().any(|m| m.destination() == Path::new(SA_MOUNT_PATH)) {
-                    self.violations.push(Violation {
-                        field: format!("mounts[{SA_MOUNT_PATH}]"),
-                        expected: "absent".into(),
-                        actual: "present".into(),
-                    });
-                }
+        // Only handle the case where the service account is automounted.
+        // Otherwise, the SA will show up in check_volumes below if it is specified.
+        if let Some(false) = self.pod_spec.automount_service_account_token {
+            self.known.insert(SA_MOUNT_PATH.to_string());
+            if self.actual_mounts.iter().any(|m| m.destination() == Path::new(SA_MOUNT_PATH)) {
+                self.violations.push(Violation {
+                    field: format!("mounts[{SA_MOUNT_PATH}]"),
+                    expected: "absent".into(),
+                    actual: "present".into(),
+                });
             }
-            _ => {
-                self.require_mount(SA_MOUNT_PATH, "bind", &["rbind", "rprivate", "ro"]);
-            }
+        }
+    }
+
+    fn check_volumes(&mut self) {
+        let volume_mounts = match self.pod_container.as_ref().and_then(|c| c.volume_mounts.as_ref()) {
+            Some(vms) => vms.clone(),
+            None => return,
+        };
+
+        for vm in &volume_mounts {
+            let opts: &[&str] = if vm.read_only.unwrap_or(false) {
+                &["rbind", "rprivate", "ro"]
+            } else {
+                &["rbind", "rprivate", "rw"]
+            };
+
+            self.require_mount(&vm.mount_path, "bind", opts);
         }
     }
 
