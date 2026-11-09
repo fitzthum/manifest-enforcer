@@ -45,6 +45,18 @@ impl Enforcer {
     }
 
     pub fn validate(&self, container_config: &Spec) -> Vec<Violation> {
+
+        // For now, skip pause containers. The enforcer is designed to be used
+        // with the sandbox API.
+        let is_sandbox = container_config
+            .annotations()
+            .as_ref()
+            .and_then(|a| a.get("io.kubernetes.cri.container-type"))
+            .is_some_and(|t| t == "sandbox");
+        if is_sandbox {
+            return vec![];
+        }
+
         let mut violations = vec![];
 
         let pod_container = self.expected_pod_container(container_config);
