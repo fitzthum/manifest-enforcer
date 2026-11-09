@@ -2,6 +2,7 @@ use crate::enforcer::Violation;
 use crate::oci_settings::OciSettings;
 use k8s_openapi::api::core::v1::{Container, PodSpec};
 use oci_spec::runtime::{Mount, Spec};
+use std::collections::HashSet;
 use std::path::Path;
 
 const SA_MOUNT_PATH: &str = "/var/run/secrets/kubernetes.io/serviceaccount";
@@ -12,115 +13,143 @@ const SA_MOUNT_PATH: &str = "/var/run/secrets/kubernetes.io/serviceaccount";
 /// 
 /// There are also many different fields in the pod spec that can
 /// result in mounts. For now, we only support the most basic cases.
-pub fn check_mounts(
-    violations: &mut Vec<Violation>,
-    container_config: &Spec,
-    pod_spec: &PodSpec,
-    pod_container: Option<&Container>,
-    oci_settings: Option<&OciSettings>,
-) {
-    let empty = Vec::new();
-    let actual_mounts = container_config.mounts().as_ref().unwrap_or(&empty);
-
-    // whether the root filesystem is readonly affects some mount options
-    let read_only_root = pod_container
-        .and_then(|c| c.security_context.as_ref())
-        .and_then(|sc| sc.read_only_root_filesystem)
-        .unwrap_or(false);
-
-    check_oci_default_mounts(violations, actual_mounts, oci_settings);
-    check_infra_mounts(violations, actual_mounts, read_only_root);
-    check_sa_mount(violations, actual_mounts, pod_spec);
+pub struct MountChecker {
+    actual_mounts: Vec<Mount>,
+    read_only_root: bool,
+    pod_spec: PodSpec,
+    oci_settings: Option<OciSettings>,
+    known: HashSet<String>,
+    violations: Vec<Violation>,
 }
 
-fn check_oci_default_mounts(
-    violations: &mut Vec<Violation>,
-    actual_mounts: &[Mount],
-    oci_settings: Option<&OciSettings>,
-) {
-    let Some(settings) = oci_settings else { return };
-    for expected in &settings.mounts {
-        let opts: Vec<&str> = expected.options.iter().map(|s| s.as_str()).collect();
-        require_mount(violations, actual_mounts, &expected.destination, &expected.mount_type, &opts);
+impl MountChecker {
+    pub fn new(
+        container_config: &Spec,
+        pod_spec: &PodSpec,
+        pod_container: Option<&Container>,
+        oci_settings: Option<&OciSettings>,
+    ) -> Self {
+        let read_only_root = pod_container
+            .and_then(|c| c.security_context.as_ref())
+            .and_then(|sc| sc.read_only_root_filesystem)
+            .unwrap_or(false);
+
+        Self {
+            actual_mounts: container_config.mounts().clone().unwrap_or_default(),
+            read_only_root,
+            pod_spec: pod_spec.clone(),
+            oci_settings: oci_settings.cloned(),
+            known: HashSet::new(),
+            violations: Vec::new(),
+        }
     }
-}
 
-fn check_infra_mounts(violations: &mut Vec<Violation>, actual_mounts: &[Mount], read_only_root: bool) {
-    let rw_or_ro: &[&str] = if read_only_root {
-        &["rbind", "rprivate", "ro"]
-    } else {
-        &["rbind", "rprivate", "rw"]
-    };
-
-    let infra_mounts: &[(&str, &str, &[&str])] = &[
-        ("/etc/hosts", "bind", &["rbind", "rprivate", "rw"]),
-        ("/etc/hostname", "bind", rw_or_ro),
-        ("/etc/resolv.conf", "bind", rw_or_ro),
-        ("/dev/termination-log", "bind", &["rbind", "rprivate", "rw"]),
-        ("/dev/shm", "bind", &["rbind"]),
-    ];
-
-    for (path, expected_type, expected_opts) in infra_mounts {
-        require_mount(violations, actual_mounts, path, expected_type, expected_opts);
+    pub fn check(mut self) -> Vec<Violation> {
+        self.check_oci_defaults();
+        self.check_infra();
+        self.check_sa();
+        self.check_unexpected();
+        self.violations
     }
-}
 
-fn check_sa_mount(violations: &mut Vec<Violation>, actual_mounts: &[Mount], pod_spec: &PodSpec) {
-    match pod_spec.automount_service_account_token {
-        Some(false) => {
-            if actual_mounts.iter().any(|m| m.destination() == Path::new(SA_MOUNT_PATH)) {
-                violations.push(Violation {
-                    field: format!("mounts[{SA_MOUNT_PATH}]"),
-                    expected: "absent".into(),
-                    actual: "present".into(),
+    fn require_mount(&mut self, path: &str, expected_type: &str, expected_opts: &[&str]) {
+        self.known.insert(path.to_string());
+
+        match self.actual_mounts.iter().find(|m| m.destination() == Path::new(path)) {
+            None => {
+                self.violations.push(Violation {
+                    field: format!("mounts[{path}]"),
+                    expected: "present".into(),
+                    actual: "missing".into(),
                 });
             }
-        }
-        _ => {
-            require_mount(violations, actual_mounts, SA_MOUNT_PATH, "bind", &["rbind", "rprivate", "ro"]);
+            Some(actual) => {
+                let actual_type = actual.typ().as_ref().map(|t| t.as_str()).unwrap_or("");
+                if actual_type != expected_type {
+                    self.violations.push(Violation {
+                        field: format!("mounts[{path}].type"),
+                        expected: expected_type.to_string(),
+                        actual: actual_type.to_string(),
+                    });
+                }
+
+                let mut expected_sorted = expected_opts.to_vec();
+                expected_sorted.sort();
+                let mut actual_sorted: Vec<&str> = actual
+                    .options()
+                    .as_ref()
+                    .map(|o| o.iter().map(|s| s.as_str()).collect())
+                    .unwrap_or_default();
+                actual_sorted.sort();
+
+                if actual_sorted != expected_sorted {
+                    self.violations.push(Violation {
+                        field: format!("mounts[{path}].options"),
+                        expected: format!("{expected_sorted:?}"),
+                        actual: format!("{actual_sorted:?}"),
+                    });
+                }
+            }
         }
     }
-}
 
-fn require_mount(
-    violations: &mut Vec<Violation>,
-    actual_mounts: &[Mount],
-    path: &str,
-    expected_type: &str,
-    expected_opts: &[&str],
-) {
-    match actual_mounts.iter().find(|m| m.destination() == Path::new(path)) {
-        None => {
-            violations.push(Violation {
-                field: format!("mounts[{path}]"),
-                expected: "present".into(),
-                actual: "missing".into(),
-            });
+    fn check_oci_defaults(&mut self) {
+        let Some(settings) = &self.oci_settings else { return };
+        let mounts: Vec<_> = settings.mounts.iter().map(|m| {
+            (m.destination.clone(), m.mount_type.clone(), m.options.clone())
+        }).collect();
+        for (dest, mount_type, opts) in &mounts {
+            let opts: Vec<&str> = opts.iter().map(|s| s.as_str()).collect();
+            self.require_mount(dest, mount_type, &opts);
         }
-        Some(actual) => {
-            let actual_type = actual.typ().as_ref().map(|t| t.as_str()).unwrap_or("");
-            if actual_type != expected_type {
-                violations.push(Violation {
-                    field: format!("mounts[{path}].type"),
-                    expected: expected_type.to_string(),
-                    actual: actual_type.to_string(),
-                });
+    }
+
+    fn check_infra(&mut self) {
+        let rw_or_ro: &[&str] = if self.read_only_root {
+            &["rbind", "rprivate", "ro"]
+        } else {
+            &["rbind", "rprivate", "rw"]
+        };
+
+        let infra_mounts: &[(&str, &str, &[&str])] = &[
+            ("/etc/hosts", "bind", &["rbind", "rprivate", "rw"]),
+            ("/etc/hostname", "bind", rw_or_ro),
+            ("/etc/resolv.conf", "bind", rw_or_ro),
+            ("/dev/termination-log", "bind", &["rbind", "rprivate", "rw"]),
+            ("/dev/shm", "bind", &["rbind"]),
+        ];
+
+        for (path, expected_type, expected_opts) in infra_mounts {
+            self.require_mount(path, expected_type, expected_opts);
+        }
+    }
+
+    fn check_sa(&mut self) {
+        self.known.insert(SA_MOUNT_PATH.to_string());
+        match self.pod_spec.automount_service_account_token {
+            Some(false) => {
+                if self.actual_mounts.iter().any(|m| m.destination() == Path::new(SA_MOUNT_PATH)) {
+                    self.violations.push(Violation {
+                        field: format!("mounts[{SA_MOUNT_PATH}]"),
+                        expected: "absent".into(),
+                        actual: "present".into(),
+                    });
+                }
             }
+            _ => {
+                self.require_mount(SA_MOUNT_PATH, "bind", &["rbind", "rprivate", "ro"]);
+            }
+        }
+    }
 
-            let mut expected_sorted = expected_opts.to_vec();
-            expected_sorted.sort();
-            let mut actual_sorted: Vec<&str> = actual
-                .options()
-                .as_ref()
-                .map(|o| o.iter().map(|s| s.as_str()).collect())
-                .unwrap_or_default();
-            actual_sorted.sort();
-
-            if actual_sorted != expected_sorted {
-                violations.push(Violation {
-                    field: format!("mounts[{path}].options"),
-                    expected: format!("{expected_sorted:?}"),
-                    actual: format!("{actual_sorted:?}"),
+    fn check_unexpected(&mut self) {
+        for mount in &self.actual_mounts {
+            let dest = mount.destination().to_string_lossy().to_string();
+            if !self.known.contains(&dest) {
+                self.violations.push(Violation {
+                    field: format!("mounts[{dest}]"),
+                    expected: "not present".into(),
+                    actual: "unexpected mount".into(),
                 });
             }
         }

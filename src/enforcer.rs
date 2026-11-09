@@ -57,20 +57,25 @@ impl Enforcer {
             pod_container,
             verified_image_config,
         );
+
         self.check_args(
             &mut violations,
             container_config,
             pod_container,
             verified_image_config,
         );
+
         self.check_user(
             &mut violations,
             container_config,
             pod_container,
             verified_image_config,
         );
+
         self.check_terminal(&mut violations, container_config);
+
         self.check_no_new_privileges(&mut violations, container_config, pod_container);
+
         crate::env::check_env(
             &mut violations,
             container_config,
@@ -80,24 +85,30 @@ impl Enforcer {
             &self.cluster_settings,
             oci_settings,
         );
+
         self.check_capabilities(
             &mut violations,
             container_config,
             pod_container,
             oci_settings,
         );
-        crate::mounts::check_mounts(
-            &mut violations,
+
+        let mount_checker = crate::mounts::MountChecker::new(
             container_config,
             &self.pod_spec,
             pod_container,
             oci_settings,
         );
+        violations.extend(mount_checker.check());
+
         if let Some(annotations) = container_config.annotations() {
             crate::annotations::check_annotations(&mut violations, annotations, pod_container);
         }
+
         self.check_masked_paths(&mut violations, container_config, oci_settings);
+
         self.check_readonly_paths(&mut violations, container_config, oci_settings);
+
         self.check_namespaces(&mut violations, container_config, oci_settings);
 
         violations

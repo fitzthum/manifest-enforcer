@@ -4,7 +4,7 @@ use std::collections::HashMap;
 /// Keyed by ociVersion (e.g. "1.3.0").
 pub type OciSettingsMap = HashMap<String, OciSettings>;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct OciSettings {
     #[serde(default)]
     pub default_env: HashMap<String, String>,
@@ -20,7 +20,7 @@ pub struct OciSettings {
     pub capabilities: Vec<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct OciMount {
     pub destination: String,
     #[serde(rename = "type")]
