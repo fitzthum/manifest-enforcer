@@ -1,0 +1,6 @@
+schema_version = 1
+
+[[process]]
+id    = "manifest-enforcer"
+level = 1
+path  = "usr/local/bin/manifest-enforcer"

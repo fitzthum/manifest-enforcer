@@ -9,7 +9,7 @@ use manifest_enforcer::enforcer::Enforcer;
 use manifest_enforcer::initdata::ParsedInitData;
 use manifest_enforcer::meta_store::MetaStore;
 
-const INITDATA_PATH: &str = "/run/kata-containers/initdata";
+const INITDATA_PATH: &str = "/run/confidential-containers/initdata/initdata.toml";
 const META_STORE_PATH: &str = "/run/kata-containers/image/meta_store.json";
 const BUNDLE_DIR: &str = "/run/kata-containers";
 
