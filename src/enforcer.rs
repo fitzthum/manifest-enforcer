@@ -1,5 +1,6 @@
 use crate::cluster_settings::ClusterSettings;
 use crate::image::{ImageConfig, ImageConfigProvider};
+use crate::meta_store::MetaStore;
 use crate::oci_settings::{OciSettings, OciSettingsMap};
 use k8s_openapi::api::core::v1::{Container, PodSpec};
 use oci_spec::runtime::Spec;
@@ -32,28 +33,32 @@ pub struct Enforcer {
 impl Enforcer {
     pub fn new(
         pod_spec: PodSpec,
-        image_provider: Box<dyn ImageConfigProvider>,
         cluster_settings: ClusterSettings,
         oci_settings: OciSettingsMap,
     ) -> Self {
         Self {
             pod_spec,
-            image_provider,
+            image_provider: Box::new(MetaStore::new()),
             cluster_settings,
             oci_settings,
         }
     }
 
+    pub fn with_image_provider(mut self, provider: Box<dyn ImageConfigProvider>) -> Self {
+        self.image_provider = provider;
+        self
+    }
+
     pub fn validate(&self, container_config: &Spec) -> Vec<Violation> {
 
-        // For now, skip pause containers. The enforcer is designed to be used
+        // For now, skip pause containers. The enforcer is designed to work
         // with the sandbox API.
-        let is_sandbox = container_config
+        let is_cri_container = container_config
             .annotations()
             .as_ref()
             .and_then(|a| a.get("io.kubernetes.cri.container-type"))
-            .is_some_and(|t| t == "sandbox");
-        if is_sandbox {
+            .is_some_and(|t| t == "container");
+        if !is_cri_container {
             return vec![];
         }
 
@@ -61,27 +66,28 @@ impl Enforcer {
 
         let pod_container = self.expected_pod_container(container_config);
         let verified_image_config = self.verified_image_config(container_config);
+        let image_config_ref = verified_image_config.as_ref();
         let oci_settings = self.oci_settings_for_version(container_config);
 
         self.check_cwd(
             &mut violations,
             container_config,
             pod_container,
-            verified_image_config,
+            image_config_ref,
         );
 
         self.check_args(
             &mut violations,
             container_config,
             pod_container,
-            verified_image_config,
+            image_config_ref,
         );
 
         self.check_user(
             &mut violations,
             container_config,
             pod_container,
-            verified_image_config,
+            image_config_ref,
         );
 
         self.check_terminal(&mut violations, container_config);
@@ -93,7 +99,7 @@ impl Enforcer {
             container_config,
             &self.pod_spec,
             pod_container,
-            verified_image_config,
+            image_config_ref,
             &self.cluster_settings,
             oci_settings,
         );
@@ -142,7 +148,7 @@ impl Enforcer {
         self.oci_settings.get(container_config.version())
     }
 
-    fn verified_image_config(&self, container_config: &Spec) -> Option<&ImageConfig> {
+    fn verified_image_config(&self, container_config: &Spec) -> Option<ImageConfig> {
         let reference = container_config
             .annotations()
             .as_ref()?

@@ -30,8 +30,6 @@ fn test_valid_config(
 ) {
     let pod_spec: PodSpec =
         serde_json::from_str(&std::fs::read_to_string(pod_path).unwrap()).unwrap();
-    let image_store: MetaStore =
-        serde_json::from_str(&std::fs::read_to_string(meta_store_path).unwrap()).unwrap();
     let cluster_settings: ClusterSettings =
         serde_json::from_str(&std::fs::read_to_string(cluster_settings_path).unwrap()).unwrap();
     let oci_settings: OciSettingsMap =
@@ -39,7 +37,8 @@ fn test_valid_config(
     let config: Spec =
         serde_json::from_str(&std::fs::read_to_string(config_path).unwrap()).unwrap();
 
-    let enforcer = Enforcer::new(pod_spec, Box::new(image_store), cluster_settings, oci_settings);
+    let enforcer = Enforcer::new(pod_spec, cluster_settings, oci_settings)
+        .with_image_provider(Box::new(MetaStore::with_path(meta_store_path)));
     let violations = enforcer.validate(&config);
 
     assert!(

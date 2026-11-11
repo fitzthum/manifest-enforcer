@@ -19,6 +19,6 @@ pub use oci_spec::image::Config as ImageConfig;
 ///
 /// We assume that the image configuration returnd here has been validated (
 /// with image signing, for example) and reflects the users intended workload.
-pub trait ImageConfigProvider {
-    fn config_for_reference(&self, reference: &str) -> Option<&ImageConfig>;
+pub trait ImageConfigProvider: Send + Sync {
+    fn config_for_reference(&self, reference: &str) -> Option<ImageConfig>;
 }

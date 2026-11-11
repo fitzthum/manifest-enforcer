@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 use std::thread;
 
@@ -7,54 +8,49 @@ use log::{error, info};
 
 use manifest_enforcer::enforcer::Enforcer;
 use manifest_enforcer::initdata::ParsedInitData;
-use manifest_enforcer::meta_store::MetaStore;
 
 const INITDATA_PATH: &str = "/run/confidential-containers/initdata/initdata.toml";
-const META_STORE_PATH: &str = "/run/kata-containers/image/meta_store.json";
 const BUNDLE_DIR: &str = "/run/kata-containers";
 
-fn wait_for_file(path: &Path) {
+fn wait_for_path(path: &Path) {
     while !path.exists() {
         thread::sleep(Duration::from_millis(100));
     }
     info!("found {}", path.display());
 }
 
-fn load_meta_store(path: &Path) -> MetaStore {
-    let contents = std::fs::read_to_string(path)
-        .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-    serde_json::from_str(&contents)
-        .unwrap_or_else(|e| panic!("failed to parse {}: {e}", path.display()))
+fn spawn_enforce(enforcer: &Arc<Enforcer>, bundle_dir: PathBuf) {
+    let enforcer = Arc::clone(enforcer);
+    thread::spawn(move || {
+        enforce(&enforcer, &bundle_dir);
+    });
 }
 
-fn find_config_json(bundle_dir: &Path) -> Option<PathBuf> {
+fn enforce(enforcer: &Enforcer, bundle_dir: &Path) {
     let config_path = bundle_dir.join("config.json");
-    config_path.exists().then_some(config_path)
-}
-
-fn enforce(enforcer: &Enforcer, config_path: &Path) {
-    let contents = match std::fs::read_to_string(config_path) {
-        Ok(c) => c,
-        Err(e) => {
-            error!("failed to read {}: {e}", config_path.display());
-            return;
-        }
+    wait_for_path(&config_path);
+    let config_path = &config_path;
+    let Ok(config) = std::fs::read_to_string(config_path)
+        .map_err(|e| e.to_string())
+        .and_then(|c| serde_json::from_str::<oci_spec::runtime::Spec>(&c).map_err(|e| e.to_string()))
+        .inspect_err(|e| error!("failed to load {}: {e}", config_path.display()))
+    else {
+        return;
     };
 
-    let config: oci_spec::runtime::Spec = match serde_json::from_str(&contents) {
-        Ok(s) => s,
-        Err(e) => {
-            error!("failed to parse {}: {e}", config_path.display());
-            return;
-        }
-    };
+    let name = config
+        .annotations()
+        .as_ref()
+        .and_then(|a| a.get("io.kubernetes.cri.container-name"))
+        .cloned()
+        .unwrap_or_else(|| "<unknown>".into());
 
     let violations = enforcer.validate(&config);
 
     if violations.is_empty() {
-        info!("PASS: {}", config_path.display());
+        info!("container \"{name}\": PASS");
     } else {
-        error!("VIOLATIONS in {}:", config_path.display());
+        error!("container \"{name}\": {} violation(s):", violations.len());
         for v in &violations {
             error!("  {v}");
         }
@@ -74,51 +70,44 @@ fn kill_kata_agent() {
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
+        .format(|buf, record| {
+            use std::io::Write;
+            writeln!(buf, "[manifest-enforcer] {} {}", record.level(), record.args())
+        })
         .init();
 
-    info!("manifest-enforcer starting");
+    info!("starting");
 
     // wait for init-data
     let initdata_path = Path::new(INITDATA_PATH);
-    wait_for_file(initdata_path);
+    wait_for_path(initdata_path);
 
     let parsed = ParsedInitData::from_file(initdata_path)
         .unwrap_or_else(|e| panic!("failed to parse init-data: {e}"));
     info!("loaded init-data");
 
-    // wait for meta store (image configs from guest-pull)
-    let meta_store_path = Path::new(META_STORE_PATH);
-    wait_for_file(meta_store_path);
-
-    let meta_store = load_meta_store(meta_store_path);
-    info!("loaded meta store");
-
-    let enforcer = Enforcer::new(
+    let enforcer = Arc::new(Enforcer::new(
         parsed.pod_spec,
-        Box::new(meta_store),
         parsed.cluster_settings,
         parsed.oci_settings,
-    );
+    ));
 
     // watch for new container bundles
     let bundle_dir = Path::new(BUNDLE_DIR);
-    wait_for_file(bundle_dir);
+    wait_for_path(bundle_dir);
 
-    // validate any config.json files that already exist
-    if let Ok(entries) = std::fs::read_dir(bundle_dir) {
-        for entry in entries.flatten() {
-            if let Some(config_path) = find_config_json(&entry.path()) {
-                enforce(&enforcer, &config_path);
-            }
-        }
-    }
-
-    // watch for new containers 
     let mut inotify = Inotify::init().expect("failed to init inotify");
     inotify
         .watches()
         .add(bundle_dir, WatchMask::CREATE)
         .expect("failed to add inotify watch");
+
+    // validate any config.json files that already exist
+    if let Ok(entries) = std::fs::read_dir(bundle_dir) {
+        for entry in entries.flatten() {
+            spawn_enforce(&enforcer, entry.path());
+        }
+    }
 
     info!("watching {}", bundle_dir.display());
 
@@ -134,15 +123,7 @@ fn main() {
 
         for event in events {
             if let Some(name) = event.name {
-                let new_bundle = bundle_dir.join(name);
-                // config.json may not exist yet, poll briefly
-                for _ in 0..50 {
-                    if let Some(config_path) = find_config_json(&new_bundle) {
-                        enforce(&enforcer, &config_path);
-                        break;
-                    }
-                    thread::sleep(Duration::from_millis(10));
-                }
+                spawn_enforce(&enforcer, bundle_dir.join(name));
             }
         }
     }
