@@ -1,4 +1,5 @@
 use log::warn;
+use oci_spec::runtime::{Hook, HookBuilder};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,6 +21,19 @@ struct ContainerEdits {
     env: Vec<String>,
     #[serde(default)]
     mounts: Vec<CdiMount>,
+    #[serde(default)]
+    hooks: Vec<CdiHook>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CdiHook {
+    hook_name: String,
+    path: String,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    env: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -73,6 +87,21 @@ impl Cdi {
                         options: mount.options.clone(),
                     });
                 }
+                for hook in &spec.container_edits.hooks {
+                    let mut builder = HookBuilder::default().path(&hook.path);
+                    if !hook.args.is_empty() {
+                        builder = builder.args(hook.args.clone());
+                    }
+                    if !hook.env.is_empty() {
+                        builder = builder.env(hook.env.clone());
+                    }
+                    if let Ok(oci_hook) = builder.build() {
+                        edits.hooks
+                            .entry(hook.hook_name.clone())
+                            .or_default()
+                            .push(oci_hook);
+                    }
+                }
             }
         }
 
@@ -114,4 +143,5 @@ impl Cdi {
 pub struct CdiEdits {
     pub env: HashMap<String, String>,
     pub mounts: Vec<CdiMount>,
+    pub hooks: HashMap<String, Vec<Hook>>,
 }

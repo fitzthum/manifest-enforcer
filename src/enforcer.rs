@@ -141,7 +141,7 @@ impl Enforcer {
             crate::annotations::check_annotations(&mut violations, annotations, pod_container);
         }
 
-        crate::hooks::check_hooks(&mut violations, container_config);
+        crate::hooks::check_hooks(&mut violations, container_config, &cdi_edits);
 
         self.check_masked_paths(&mut violations, container_config, oci_settings);
 
