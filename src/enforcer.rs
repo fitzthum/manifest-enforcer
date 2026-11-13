@@ -141,6 +141,8 @@ impl Enforcer {
             crate::annotations::check_annotations(&mut violations, annotations, pod_container);
         }
 
+        crate::hooks::check_hooks(&mut violations, container_config);
+
         self.check_masked_paths(&mut violations, container_config, oci_settings);
 
         self.check_readonly_paths(&mut violations, container_config, oci_settings);
@@ -373,6 +375,7 @@ impl Enforcer {
             });
         }
     }
+
 
     /// Mounts are created from a number of sources.
     /// Some mounts are part of the oci-settings.

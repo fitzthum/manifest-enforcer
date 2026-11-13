@@ -3,6 +3,7 @@ pub mod cdi;
 pub mod cluster_settings;
 pub mod enforcer;
 pub mod env;
+pub mod hooks;
 pub mod image;
 pub mod initdata;
 pub mod meta_store;
