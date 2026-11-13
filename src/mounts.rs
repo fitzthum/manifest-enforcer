@@ -1,3 +1,4 @@
+use crate::cdi::CdiEdits;
 use crate::enforcer::Violation;
 use crate::oci_settings::OciSettings;
 use k8s_openapi::api::core::v1::{Container, PodSpec};
@@ -19,6 +20,7 @@ pub struct MountChecker {
     pod_spec: PodSpec,
     pod_container: Option<Container>,
     oci_settings: Option<OciSettings>,
+    cdi_edits: CdiEdits,
     known: HashSet<String>,
     violations: Vec<Violation>,
 }
@@ -29,6 +31,7 @@ impl MountChecker {
         pod_spec: &PodSpec,
         pod_container: Option<&Container>,
         oci_settings: Option<&OciSettings>,
+        cdi_edits: &CdiEdits,
     ) -> Self {
         let read_only_root = pod_container
             .and_then(|c| c.security_context.as_ref())
@@ -41,6 +44,7 @@ impl MountChecker {
             pod_spec: pod_spec.clone(),
             pod_container: pod_container.cloned(),
             oci_settings: oci_settings.cloned(),
+            cdi_edits: cdi_edits.clone(),
             known: HashSet::new(),
             violations: Vec::new(),
         }
@@ -51,11 +55,12 @@ impl MountChecker {
         self.check_infra();
         self.check_sa();
         self.check_volumes();
+        self.check_cdi();
         self.check_unexpected();
         self.violations
     }
 
-    fn require_mount(&mut self, path: &str, expected_type: &str, expected_opts: &[&str]) {
+    fn require_mount(&mut self, path: &str, expected_type: Option<&str>, expected_opts: &[&str]) {
         self.known.insert(path.to_string());
 
         match self.actual_mounts.iter().find(|m| m.destination() == Path::new(path)) {
@@ -67,13 +72,15 @@ impl MountChecker {
                 });
             }
             Some(actual) => {
-                let actual_type = actual.typ().as_ref().map(|t| t.as_str()).unwrap_or("");
-                if actual_type != expected_type {
-                    self.violations.push(Violation {
-                        field: format!("mounts[{path}].type"),
-                        expected: expected_type.to_string(),
-                        actual: actual_type.to_string(),
-                    });
+                if let Some(expected_type) = expected_type {
+                    let actual_type = actual.typ().as_ref().map(|t| t.as_str()).unwrap_or("");
+                    if actual_type != expected_type {
+                        self.violations.push(Violation {
+                            field: format!("mounts[{path}].type"),
+                            expected: expected_type.to_string(),
+                            actual: actual_type.to_string(),
+                        });
+                    }
                 }
 
                 let mut expected_sorted = expected_opts.to_vec();
@@ -103,7 +110,7 @@ impl MountChecker {
         }).collect();
         for (dest, mount_type, opts) in &mounts {
             let opts: Vec<&str> = opts.iter().map(|s| s.as_str()).collect();
-            self.require_mount(dest, mount_type, &opts);
+            self.require_mount(dest, Some(mount_type), &opts);
         }
     }
 
@@ -123,7 +130,7 @@ impl MountChecker {
         ];
 
         for (path, expected_type, expected_opts) in infra_mounts {
-            self.require_mount(path, expected_type, expected_opts);
+            self.require_mount(path, Some(expected_type), expected_opts);
         }
     }
 
@@ -155,7 +162,15 @@ impl MountChecker {
                 &["rbind", "rprivate", "rw"]
             };
 
-            self.require_mount(&vm.mount_path, "bind", opts);
+            self.require_mount(&vm.mount_path, Some("bind"), opts);
+        }
+    }
+
+    fn check_cdi(&mut self) {
+        let cdi_mounts = self.cdi_edits.mounts.clone();
+        for m in &cdi_mounts {
+            let opts: Vec<&str> = m.options.iter().map(|s| s.as_str()).collect();
+            self.require_mount(&m.container_path, None, &opts);
         }
     }
 

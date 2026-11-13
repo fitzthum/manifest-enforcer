@@ -22,7 +22,7 @@ struct ContainerEdits {
     mounts: Vec<CdiMount>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CdiMount {
     pub host_path: String,
@@ -110,7 +110,7 @@ impl Cdi {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct CdiEdits {
     pub env: HashMap<String, String>,
     pub mounts: Vec<CdiMount>,

@@ -1,4 +1,4 @@
-use crate::cdi::{Cdi, CdiEdits};
+use crate::cdi::Cdi;
 use crate::cluster_settings::ClusterSettings;
 use crate::image::{ImageConfig, ImageConfigProvider};
 use crate::meta_store::MetaStore;
@@ -133,6 +133,7 @@ impl Enforcer {
             &self.pod_spec,
             pod_container,
             oci_settings,
+            &cdi_edits,
         );
         violations.extend(mount_checker.check());
 
