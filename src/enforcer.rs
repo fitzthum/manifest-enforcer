@@ -151,6 +151,8 @@ impl Enforcer {
 
         self.check_namespaces(&mut violations, container_config, oci_settings);
 
+        self.check_sysctl(&mut violations, container_config);
+
         violations
     }
 
@@ -573,6 +575,29 @@ impl Enforcer {
                 field: "linux.devices".into(),
                 expected: format!("{} device(s)", expected.len()),
                 actual: format!("{} device(s)", actual.len()),
+            });
+        }
+    }
+
+    fn check_sysctl(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+    ) {
+        let expected: HashMap<String, String> = HashMap::new();
+
+        let actual: HashMap<String, String> = container_config
+            .linux()
+            .as_ref()
+            .and_then(|l| l.sysctl().as_ref())
+            .cloned()
+            .unwrap_or_default();
+
+        if actual != expected {
+            violations.push(Violation {
+                field: "linux.sysctl".into(),
+                expected: format!("{expected:?}"),
+                actual: format!("{actual:?}"),
             });
         }
     }
