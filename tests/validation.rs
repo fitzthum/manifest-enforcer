@@ -44,8 +44,10 @@ fn test_valid_config(
     let config: Spec =
         serde_json::from_str(&std::fs::read_to_string(config_path).unwrap()).unwrap();
 
+    let cdi_dir = std::path::Path::new(config_path).parent().unwrap();
     let enforcer = Enforcer::new(pod_spec, cluster_settings, oci_settings)
-        .with_image_provider(Box::new(MetaStore::with_path(meta_store_path)));
+        .with_image_provider(Box::new(MetaStore::with_path(meta_store_path)))
+        .with_cdi_dir(cdi_dir);
     let violations = enforcer.validate(&config);
 
     assert!(

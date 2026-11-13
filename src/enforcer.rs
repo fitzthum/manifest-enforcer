@@ -1,9 +1,11 @@
+use crate::cdi::{Cdi, CdiEdits};
 use crate::cluster_settings::ClusterSettings;
 use crate::image::{ImageConfig, ImageConfigProvider};
 use crate::meta_store::MetaStore;
 use crate::oci_settings::{OciSettings, OciSettingsMap};
 use k8s_openapi::api::core::v1::{Container, PodSpec};
 use oci_spec::runtime::Spec;
+use std::collections::HashMap;
 
 
 #[derive(Debug)]
@@ -26,6 +28,7 @@ impl std::fmt::Display for Violation {
 pub struct Enforcer {
     pod_spec: PodSpec,
     image_provider: Box<dyn ImageConfigProvider>,
+    cdi: Cdi,
     cluster_settings: ClusterSettings,
     oci_settings: OciSettingsMap,
 }
@@ -39,6 +42,7 @@ impl Enforcer {
         Self {
             pod_spec,
             image_provider: Box::new(MetaStore::new()),
+            cdi: Cdi::new(),
             cluster_settings,
             oci_settings,
         }
@@ -46,6 +50,11 @@ impl Enforcer {
 
     pub fn with_image_provider(mut self, provider: Box<dyn ImageConfigProvider>) -> Self {
         self.image_provider = provider;
+        self
+    }
+
+    pub fn with_cdi_dir(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
+        self.cdi = Cdi::with_dir(dir);
         self
     }
 
@@ -68,6 +77,13 @@ impl Enforcer {
         let verified_image_config = self.verified_image_config(container_config);
         let image_config_ref = verified_image_config.as_ref();
         let oci_settings = self.oci_settings_for_version(container_config);
+
+        let annotations: HashMap<String, String> = container_config
+            .annotations()
+            .as_ref()
+            .cloned()
+            .unwrap_or_default();
+        let cdi_edits = self.cdi.resolve(&annotations);
 
         self.check_cwd(
             &mut violations,
@@ -102,6 +118,7 @@ impl Enforcer {
             image_config_ref,
             &self.cluster_settings,
             oci_settings,
+            &cdi_edits,
         );
 
         self.check_capabilities(

@@ -1,3 +1,4 @@
+use crate::cdi::CdiEdits;
 use crate::cluster_settings::ClusterSettings;
 use crate::enforcer::Violation;
 use crate::image::ImageConfig;
@@ -27,6 +28,7 @@ pub fn check_env(
     verified_image_config: Option<&ImageConfig>,
     cluster_settings: &ClusterSettings,
     oci_settings: Option<&OciSettings>,
+    cdi_edits: &CdiEdits,
 ) {
     let mut expected: HashMap<String, String> = oci_settings
         .map(|s| s.default_env.clone())
@@ -53,6 +55,10 @@ pub fn check_env(
                 value_from_keys.push(var.name.clone());
             }
         }
+    }
+
+    for (key, value) in &cdi_edits.env {
+        expected.insert(key.clone(), value.clone());
     }
 
     // service discovery env vars

@@ -1,4 +1,5 @@
 pub mod annotations;
+pub mod cdi;
 pub mod cluster_settings;
 pub mod enforcer;
 pub mod env;
