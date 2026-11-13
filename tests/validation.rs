@@ -14,6 +14,13 @@ use rstest::rstest;
     "data/1/oci_settings.json",
     "data/1/c1.json",
 )]
+#[case::cuda_vectoradd_gpu(
+    "data/3/pod.json",
+    "data/3/meta_store.json",
+    "data/3/cluster_settings.json",
+    "data/3/oci_settings.json",
+    "data/3/c1.json",
+)]
 #[case::identity_and_volumes(
     "data/2/pod.json",
     "data/2/meta_store.json",
