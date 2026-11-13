@@ -1,4 +1,4 @@
-use crate::cdi::Cdi;
+use crate::cdi::{Cdi, CdiEdits};
 use crate::cluster_settings::ClusterSettings;
 use crate::image::{ImageConfig, ImageConfigProvider};
 use crate::meta_store::MetaStore;
@@ -142,6 +142,8 @@ impl Enforcer {
         }
 
         crate::hooks::check_hooks(&mut violations, container_config, &cdi_edits);
+
+        self.check_devices(&mut violations, container_config, &cdi_edits);
 
         self.check_masked_paths(&mut violations, container_config, oci_settings);
 
@@ -545,6 +547,32 @@ impl Enforcer {
                 field: "linux.namespaces".into(),
                 expected: format!("{expected:?}"),
                 actual: format!("{actual:?}"),
+            });
+        }
+    }
+
+    fn check_devices(
+        &self,
+        violations: &mut Vec<Violation>,
+        container_config: &Spec,
+        cdi_edits: &CdiEdits,
+    ) {
+        let mut expected = cdi_edits.devices.clone();
+        expected.sort_by_key(|d| d.path().clone());
+
+        let mut actual = container_config
+            .linux()
+            .as_ref()
+            .and_then(|l| l.devices().as_ref())
+            .cloned()
+            .unwrap_or_default();
+        actual.sort_by_key(|d| d.path().clone());
+
+        if actual != expected {
+            violations.push(Violation {
+                field: "linux.devices".into(),
+                expected: format!("{} device(s)", expected.len()),
+                actual: format!("{} device(s)", actual.len()),
             });
         }
     }
