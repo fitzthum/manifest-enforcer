@@ -1,6 +1,6 @@
 The manifest enforcer runs inside of a Confidential Containers Kata PodVM.
 
-The goal of the enforcer is to ensure that the worklaod running inside the PodVM,
+The goal of the enforcer is to ensure that the workload running inside the PodVM,
 matches the expectation of the user.
 
 More specifically, the enforcer draws from configuration files in the the Init-Data,
@@ -31,6 +31,10 @@ When a file is created, the enforcer reads it and validates it based on the foll
    itself. since we have multiple ways of pulling container images (host pull, guest pull), this should
    be modular. in any case, the enforcer should be able to check for default values such as an entrypoint,
    env vars, or a user in the container image. with guest-pull it can do this by reading the meta_store.json file.
+
+5. CDI Spec. The CDI spec can tell the Kata Agent to modify the container, for instance to add ENV VARs needed
+   needed by a device. We assume that this spec is setup inside the guest (for instance by NVRC) and can be
+   trusted. We will expect to find these edits in the config.json.
 
 
 Here are some examples of fields in config.json and how we will handle them.

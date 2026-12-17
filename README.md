@@ -1,21 +1,12 @@
-TODO:
+# Manifest Enforcer
 
-- [x] mounts — `[{"destination": "/proc", "type": "proc", "source": "proc", "options": [...]}, ...]`
-- [x] process.args — `["/bin/sh", "-c", "sleep 3600"]`
-- [x] process.env — `["PATH=/usr/local/bin:...", "KUBERNETES_SERVICE_PORT=443", ...]`
-- [x] process.cwd — `"/"`
-- [x] process.user.uid/gid — `{"uid": 0, "gid": 0}`
-- [x] process.user.additionalGids — `[0]`
-- [x] process.terminal — `false` ??
-- [x] process.capabilities — `{"bounding": ["CAP_FSETID", ...], "effective": [...], ...}`
-- [x] process.noNewPrivileges — `false`
-- [x] annotations — `{"io.kubernetes.cri.container-name": "keep-sandbox-running", ...}`
-- [x] linux.namespaces — `[{"type": "ipc", "path": "/var/run/sandbox-ns/ipc"}, ...]`
-- [x] linux.maskedPaths — `["/proc/asound", "/proc/acpi", ...]`
-- [x] linux.readonlyPaths — `["/proc/bus", "/proc/fs", ...]`
+This is a prototype of the manifest enforcer for Confidential Containers.
 
-Not verified by enforcer
-- process.apparmorProfile — `"cri-containerd.apparmor.d"` -- not used
-- linux.cgroupsPath — `"kubepods-burstable-pod...slice:cri-containerd:..."` -- kata agent
-- linux.resources.memory — `{"disableOOMKiller": false}` -- not confidential
-- process.oomScoreAdj — `999` -- not confidential
+The goal of this component is to ensure that the workload that runs inside a podvm
+matches the configuration specified in the Init-Data, particularly the pod spec JSON.
+
+This is a prototype. Most of what is provided should be sound, but there are some
+hacks, such as how we handle interactions with the Kata Agent.
+
+See the [architecture](ARCHITECTURE.md) page for a few more details.
+There is further information in comments in the source and in the commit messages.
